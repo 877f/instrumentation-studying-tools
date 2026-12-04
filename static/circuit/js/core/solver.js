@@ -330,6 +330,8 @@ function circuitChecks(net, components, states, sol) {
     if (open.length === c.def.pins.length) {
       loose.add(c.id);
       out.push(issue('warning', 'unconnected', `${c.id} isn't connected to anything.`, [c.id]));
+    } else if (c.def.minPins && c.def.pins.length - open.length >= c.def.minPins) {
+      // enough pins wired to work (a pot used as a rheostat leaves one end open)
     } else if (c.type === 'vsource' || c.type === 'isource') {
       out.push(issue('warning', 'unconnected', `${c.id}'s ${pinLabel(c.def, open[0])} terminal isn't connected to anything, so it can't drive any current.`, [c.id]));
     } else {

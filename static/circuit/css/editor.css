@@ -356,6 +356,12 @@ select.tbtn option { color: #17191b; }
 .whatif tr.now td { background: var(--faceplate-2); font-weight: 800; }
 .arow .alabel small { font-weight: 600; color: var(--ink-muted); }
 
+/* potentiometer */
+.board .wiper-hit { fill: transparent; cursor: ew-resize; }
+.board .part.t-pot .wiper-head { fill: none; }
+.board .part.t-pot:hover .wiper-head, .board .part.t-pot.sel .wiper-head { stroke: var(--sel); }
+.card input.slider { width: 100%; accent-color: var(--sel); height: 28px; margin: 2px 0 0; }
+
 /* Thevenin */
 .thsteps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
 .thsteps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; font-size: 14px; line-height: 1.45; }

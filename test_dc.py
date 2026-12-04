@@ -25,7 +25,7 @@ DC = BY_ID["dc-circuits"]
 GEO = BY_ID["geometry-ch2"]
 N = 200
 # Sections planned for later phases (formula-page links to them show "coming soon" until they exist).
-PLANNED = {"5", "6", "7", "8", "9", "10"}
+PLANNED = {"6", "7", "8", "9", "10"}
 failures, passed = [], [0]
 
 
@@ -87,6 +87,12 @@ HAND = [
     ("thev_v", {"vs": 12, "r1": 1000, "r2": 1000, "r3": 470, "rl": 1000}, "6.00 V", 6),
     ("thev_r", {"vs": 12, "r1": 1000, "r2": 1000, "r3": 470, "rl": 1000}, "970 Ω", 970),            # 500 + 470
     ("thev_il", {"vs": 12, "r1": 1000, "r2": 1000, "r3": 470, "rl": 1000}, "3.05 mA", 6 / 1970),    # 6 ÷ 1970 Ω
+    # Potentiometers
+    ("pot_div", {"vs": 12, "r": 10000, "frac": 0.3}, "3.60 V", 3.6),                              # 30 % of 12 V
+    ("pot_div", {"vs": 5, "r": 1000, "frac": 0.75}, "3.75 V", 3.75),
+    ("pot_rheo", {"vs": 12, "rs": 470, "r": 1000, "frac": 0.5}, "12.4 mA", 12 / 970),             # 470 + 500 Ω
+    ("pot_range", {"vs": 12, "rs": 470, "r": 1000, "ask": "max"}, "25.5 mA", 12 / 470),           # 12 ÷ 470
+    ("pot_range", {"vs": 12, "rs": 470, "r": 1000, "ask": "min"}, "8.16 mA", 12 / 1470),          # 12 ÷ 1470
 ]
 
 
@@ -204,6 +210,8 @@ def learn_tests():
     check(ex2["answer"] == "-455 mV", f"bridge worked example: {ex2['answer']} (hand: 10 × (1/2 − 1.2/2.2) = −0.4545 V)")
     ex4 = next(s for s in d["sections"] if s["id"] == "4")["learn"]["example"]
     check(ex4["answer"] == "3.00 mA", f"Thevenin worked example: {ex4['answer']} (hand: 18 V ÷ (4k + 2k))")
+    ex5 = next(s for s in d["sections"] if s["id"] == "5")["learn"]["example"]
+    check(ex5["answer"] == "12.4 mA", f"pot worked example: {ex5['answer']} (hand: 12 V ÷ 970 Ω)")
     ex3 = next(s for s in d["sections"] if s["id"] == "3")["learn"]["example"]
     check(ex3["answer"] == "6.00 V", f"loaded divider worked example: {ex3['answer']} (hand: 2k || 2k = 1k → 12 × 1k ÷ 2k)")
     check(all(s.get("learn") for s in d["sections"]), "every DC section has a Learn tab")

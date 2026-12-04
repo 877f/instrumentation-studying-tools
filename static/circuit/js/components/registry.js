@@ -16,6 +16,9 @@
      extra(ctx, result)          → {}    extra result fields
      checks(ctx, result)         → issue[]  warnings after the solve
      groundPin, isGround, isJunction, presets
+     minPins                     → n   pins that must be wired before "isn't connected" warnings (pots: 2)
+     nonlinear                   → true  Thevenin refuses circuits that contain it (LEDs)
+     resistance(params)          → Ω   for two-pin resistive parts the bridge finder should treat as arms
 
    ctx: id, params, state, omega (rad/s, 0 for DC), node(pin) → matrix index (−1 = reference),
         branch(k) → matrix index; after the solve also v(pin) → Complex, x(k) → Complex,
@@ -28,6 +31,7 @@ import sw from './switch.js';
 import ground from './ground.js';
 import junction from './junction.js';
 import reqblock from './reqblock.js';
+import pot from './pot.js';
 
 export function createRegistry(defs = []) {
   const map = new Map();
@@ -55,4 +59,5 @@ export const registry = createRegistry([
   ground,
   junction,
   reqblock,
+  pot,
 ]);

@@ -284,3 +284,40 @@ export function theveninClosed() {
   return `<div class="card-head"><span class="label">Thevenin equivalent</span><button class="btn" data-act="th-open">Open</button></div>
     <p class="help small">Replace everything feeding two points with one source and one resistor, step by step.</p>`;
 }
+
+/* ------------------------------------------------------------------ potentiometer */
+
+/** a: potUse() output. */
+export function potPanel(ctx, a) {
+  if (!a || a.mode === 'other') return '';
+  const pct = Math.round(a.pos * 100);
+  let h = `<div class="card-head"><span class="label">Potentiometer</span><span class="model">${esc(show(a.id))} · ${esc(f3(a.R, 'Ω'))}</span></div>`;
+  if (a.mode === 'divider') {
+    h += `<p class="help small">Used as a <b>voltage divider</b>: both ends are across ${esc(f3(Math.abs(a.Vab), 'V'))}, and the output is at the wiper,
+      ${pct} % of the way from end a. Drag the wiper arrow on the board, or use the slider in its settings.</p>`;
+    const row = answerRow(ctx, 'pot-vw', 'Wiper to end b', a.Vwb, 'V',
+      'The wiper splits the track into two resistors in series. The output is across the piece between the wiper and end b.');
+    h += row.html;
+    if (row.open && ctx.formulas) {
+      h += eqHTML([[{ q: 'v', t: 'V_wb' }, ' = ', { q: 'v', t: 'V_ab' }, ' × ', { q: 'r', t: 'R_wb' }, ' ÷ ', { q: 'r', t: 'R' }],
+        ['  = ', tv('v', a.Vab, 'V'), ' × ', tv('r', a.Rwb, 'Ω'), ' ÷ ', tv('r', a.R, 'Ω'), ' = ', tv('v', a.formula, 'V')]]);
+    }
+    if (row.open && a.loaded) {
+      h += `<p class="help small">Something on the wiper draws current, so the output is ${esc(f3(a.Vwb, 'V'))} instead of the unloaded
+        ${esc(f3(a.formula, 'V'))}. The Thevenin card shows why.</p>`;
+    }
+  } else {
+    const other = a.end === 'a' ? 'b' : 'a';
+    h += `<p class="help small">Used as a <b>rheostat</b> (a variable resistor): only end ${a.end} and the wiper carry current; end ${other}
+      is ${a.tied ? 'tied to the wiper' : 'left open'}. Turning it changes the resistance, so it changes the current.</p>`;
+    const row = answerRow(ctx, 'pot-reff', `Resistance in use (${a.end} to wiper)`, a.Reff, 'Ω',
+      'Only the piece of track between the used end and the wiper carries current. Take that fraction of the full resistance.');
+    h += row.html;
+    if (row.open && ctx.formulas) {
+      h += eqHTML([[{ q: 'r', t: 'R' }, ` = fraction × `, { q: 'r', t: 'R_total' }, ' = ', `${(+a.frac.toFixed(3)).toString()}`, ' × ', tv('r', a.R, 'Ω'), ' = ', tv('r', a.Reff, 'Ω')]]);
+    }
+    h += `<div class="arow"><span class="alabel">Current through it</span><b class="aval q-i">${esc(f3(a.I, 'A'))}</b></div>
+      <p class="help small">End to end it goes from about 0 Ω to ${esc(f3(a.R, 'Ω'))}. Keep a fixed resistor in series so it can’t become a short.</p>`;
+  }
+  return h;
+}

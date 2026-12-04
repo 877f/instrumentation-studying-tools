@@ -9,13 +9,14 @@ import { encodeShare, decodeShare } from './core/share.js';
 import { measure, initialMeter, userIssues, dialOf, jackOf } from './meter/meter-model.js';
 import { meterFace } from './views/meter-face.js';
 import { renderBoard, indexCircuit, findTarget, attachPoint, bounds, short } from './views/schematic.js';
-import { SHAPES, snap, pinDir, nearestOn, resistorBands, E12, E24 } from './views/symbols.js';
+import { SHAPES, snap, pinDir, nearestOn, resistorBands, E12, E24, rotate } from './views/symbols.js';
 import { buildDemo, DEMO_STEPS } from './demo.js';
 import { readingFormula } from './core/explain.js';
 import { analyzeBridge } from './core/bridge.js';
 import { analyzeDivider, findLoad } from './core/divider.js';
 import { thevenin } from './core/thevenin.js';
-import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, gradeAnswer } from './views/tools.js';
+import { potUse } from './core/pots.js';
+import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, gradeAnswer } from './views/tools.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
@@ -34,6 +35,7 @@ const PALETTE = [
   { key: 'reqblock', label: 'Req block', type: 'reqblock', hint: 'Place a Req block: one resistor you build from other resistors' },
   { key: 'supply', label: 'DC supply', type: 'vsource', params: PRESETS.bench },
   { key: 'battery', label: 'Battery', type: 'vsource', params: PRESETS.battery9v, style: 'battery' },
+  { key: 'pot', label: 'Pot', type: 'pot', hint: 'Place a potentiometer: drag its wiper arrow to turn it' },
   { key: 'switch', label: 'Switch', type: 'switch' },
   { key: 'ground', label: 'Ground', type: 'ground' },
 ];
@@ -61,6 +63,7 @@ const S = {
   thTerms: 'load',                         // Thevenin terminals: 'load' (the load's ends) or 'probes'
   thStep: null,                            // 1–5 while a Thevenin step is shown on the board
   thIn: null,                              // the last Thevenin input: terminals, attachments, analysis
+  potSliding: false,                       // the inspector's wiper slider is being dragged (don't rebuild it)
   view: { x: -60, y: -40, scale: 1 },
   pending: null,                           // wire being drawn: { from: term, to: [x,y], fresh: junction id or null }
   probeDrag: null,
@@ -366,6 +369,23 @@ function example(name) {
     add('ground', 100, 300, 0);
     w('V1.p', 'R1.a', 'vh'); w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('J1.j', 'R3.a', 'hv');
     w('R2.b', 'V1.n', 'hv'); w('R3.b', 'R2.b'); w('GND1.g', 'V1.n');
+  } else if (name === 'pot-divider') {
+    // 12 V across a 10 kΩ pot; the output is the wiper (J1). Halfway: 6 V. Probe J1 to ground and drag the wiper.
+    add('vsource', 100, 200, 0, { ...PRESETS.bench });
+    add('pot', 400, 200, 1, { R: 10000, pos: 0.5, Pmax: 0.5 });
+    add('junction', 500, 200, 0);
+    add('ground', 100, 320, 0);
+    w('V1.p', 'P1.a', 'vh'); w('P1.b', 'V1.n', 'vh'); w('P1.w', 'J1.j'); w('GND1.g', 'V1.n');
+  } else if (name === 'pot-rheostat') {
+    // 12 V → R1 470 Ω → a 1 kΩ pot used as a rheostat (end b tied to the wiper). Halfway: 12 ÷ 970 Ω = 12.4 mA;
+    // turned to end a: 25.5 mA; to end b: 8.16 mA. R1 keeps it from ever being a dead short.
+    add('vsource', 100, 200, 0, { ...PRESETS.bench });
+    add('resistor', 200, 120, 0, { R: 470, Pmax: 0.5 });
+    add('pot', 440, 200, 1, { R: 1000, pos: 0.5, Pmax: 0.5 });
+    add('junction', 520, 200, 0);
+    add('ground', 100, 320, 0);
+    w('V1.p', 'R1.a', 'vh'); w('R1.b', 'P1.a', 'hv'); w('P1.w', 'J1.j'); w('J1.j', 'P1.b', 'vh');
+    w('P1.b', 'V1.n', 'vh'); w('GND1.g', 'V1.n');
   } else if (name === 'thevenin') {
     // 24 V → R1 4 kΩ → node X; R2 12 kΩ from X to ground; R3 1 kΩ from X to A; load R4 2 kΩ from A to ground.
     // By hand: V_th = 24 × 12k ÷ 16k = 18 V, R_th = 4k || 12k + 1k = 4 kΩ, I_L = 18 ÷ 6k = 3 mA.
@@ -645,6 +665,11 @@ function liveRows(rows) {
 function renderInspector(m) {
   const el = $('inspector');
   const item = findSel();
+  if (S.potSliding && item && item.type === 'pot') {   // keep the slider under the finger; just update its readout
+    const out = $('potReadout');
+    if (out) out.textContent = potReadout(item);
+    return;
+  }
   const r = scoped(m.result, pre());
   const locked = lockedAt();
   el.hidden = !item;
@@ -715,6 +740,20 @@ function renderInspector(m) {
       ${field('Internal resistance', 'r', short(p.r, 'Ω'), { unit: 'Ω', help: battery ? 'A 9 V alkaline is around 1–2 Ω; a car battery is about 0.01 Ω.' : '' })}
       ${ex ? liveRows([['Mode', `<span class="lamp ${ex.mode === 'CC' ? 'amber' : 'go'}"></span> ${ex.mode === 'CC' ? 'CC (current limit)' : 'CV'}`],
         ['Output', esc(short(ex.terminalVoltage, 'V')), 'q-v'], ['Current', esc(short(ex.supplyCurrent, 'A')), 'q-i'], ['Power out', esc(short(ex.delivered, 'W'))]]) : ''}`;
+  } else if (c.type === 'pot') {
+    const ex = cr && cr.extra;
+    body = `${field('Resistance (end to end)', 'R', short(p.R, 'Ω'), { unit: 'Ω', help: 'Common pots: 1k, 5k, 10k, 100k' })}
+      <label class="field"><span>Wiper position</span>
+        <input type="range" class="slider" min="0" max="100" step="1" value="${Math.round(p.pos * 100)}" data-pot-pos aria-label="Wiper position">
+        <small id="potReadout">${esc(potReadout(c))}</small></label>
+      <label class="field"><span>Power rating</span><select data-param-select="Pmax">${POWER.map((w) => `<option value="${w}" ${w === p.Pmax ? 'selected' : ''}>${
+        w < 1 ? `${{ 0.125: '⅛', 0.25: '¼', 0.5: '½' }[w]} W` : `${w} W`}</option>`).join('')}</select></label>
+      ${locked ? RESULT_LOCKED : ''}
+      ${ex ? liveRows([['End a to wiper', `${esc(short(Math.abs(ex.Vaw), 'V'))} · ${esc(short(Math.abs(ex.Iaw), 'A'))}`, 'q-v'],
+        ['Wiper to end b', `${esc(short(Math.abs(ex.Vwb), 'V'))} · ${esc(short(Math.abs(ex.Iwb), 'A'))}`, 'q-v'],
+        ['Power', esc(short(cr.p, 'W'))]]) : ''}
+      <p class="help small">Drag the wiper arrow on the board to turn it. Wire both ends across a supply and take the output from the wiper for a
+        voltage divider; use one end and the wiper for a rheostat.</p>`;
   } else if (c.type === 'switch') {
     body = `<div class="row-btns"><button class="btn primary" data-act="toggle">${p.closed ? 'Open the switch' : 'Close the switch'}</button></div>
       <p class="help">It's ${p.closed ? 'closed (conducting)' : 'open (no connection)'}. Double-click it on the board to flip it.</p>
@@ -727,7 +766,7 @@ function renderInspector(m) {
     body = `<p class="help">A connection point. Drag it to move; wires follow.</p>${cr ? '' : ''}`;
   }
   const label = c.port ? 'Port' : { resistor: 'Resistor', vsource: c.style === 'battery' ? 'Battery' : 'DC supply', isource: 'Current source',
-    switch: 'Switch', ground: 'Ground', junction: 'Junction', reqblock: 'Req block' }[c.type];
+    switch: 'Switch', ground: 'Ground', junction: 'Junction', reqblock: 'Req block' }[c.type] || (registry.get(c.type) || {}).label || c.type;
   el.innerHTML = `<div class="card-head"><span class="label">Selected</span>${close}<h2>${esc(c.id)} · ${esc(label)}</h2></div>
     ${body}
     ${c.port ? '' : `<div class="row-btns">${c.type === 'junction' ? '' : '<button class="btn" data-act="rotate">Rotate (R)</button>'}
@@ -880,6 +919,31 @@ function renderMeter(m) {
     </div>`;
 }
 
+function potReadout(c) {
+  const { R, pos } = c.params;
+  return `${Math.round(pos * 100)} % from end a · a–w ${short(R * pos, 'Ω')} · w–b ${short(R * (1 - pos), 'Ω')}`;
+}
+
+/** Drag a pot's wiper arrow along its track. */
+function dragWiper(c, e) {
+  const { x, y, rot = 0 } = c.layout;
+  const back = (4 - (rot % 4)) % 4;
+  let moved = false;
+  track({
+    move(ev) {
+      const q = toWorld(ev);
+      const [lx] = rotate([q[0] - x, q[1] - y], back);           // along the track, in the part's own frame
+      const pos = Math.round(Math.max(0, Math.min(1, (lx + 24) / 48)) * 100) / 100;
+      if (pos === c.params.pos) return;
+      if (!moved) { moved = true; pushUndo(); }
+      c.params.pos = pos;
+      render();
+    },
+    up() { if (moved) afterChange(); },
+  });
+  void e;
+}
+
 /** A part inside a Req block whose Req isn't checked yet keeps its I and V hidden. */
 function lockedPart(id) {
   const parts = String(id).split('/').slice(0, -1);
@@ -954,6 +1018,7 @@ function renderTools(m) {
   const hasSource = S.circuit.components.some((c) => c.type === 'vsource' || c.type === 'isource');
   const html = [
     dividerPanel(ctx, analyzeDivider(S.circuit, m.base, { registry })),
+    potPanel(ctx, potUse(S.circuit, m.base, S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null, { registry })),
     bridgePanel(ctx, analyzeBridge(S.circuit, m.base, { registry }), S.bridgeUnknown),
     S.thOpen && S.thIn ? theveninPanel(ctx, S.thIn, S.thStep) : hasSource ? theveninClosed() : '',
   ].filter(Boolean).join('<hr class="tools-sep">');
@@ -1082,6 +1147,15 @@ function onBoardDown(e) {
   if (pal) { placePart(pal.key, p); S.tool = 'select'; S.ghostAt = null; render(); return; }
 
   if (hit.hit === 'probe') { startProbeDrag(hit.probe, e); return; }
+  if (hit.hit === 'wiper') {
+    const c = comp(hit.id);
+    if (c && c.type === 'pot') {
+      S.sel = { kind: 'comp', id: c.id };
+      dragWiper(c, e);
+      render();
+      return;
+    }
+  }
 
   if (S.pending) {
     finishWire(p, hit.hit === 'pin' ? hit.term : null, { chain: true });
@@ -1436,6 +1510,10 @@ function onPanelChange(e) {
     if (t.value) commit(() => { c.params.R = Number(t.value); });
   } else if (t.matches('[data-param-select]')) {
     commit(() => { c.params[t.dataset.paramSelect] = Number(t.value); });
+  } else if (t.matches('[data-pot-pos]')) {
+    S.potSliding = false;
+    c.params.pos = Number(t.value) / 100;
+    afterChange();
   } else if (t.matches('[data-load]')) {
     const on = t.checked;
     commit(() => {
@@ -1511,7 +1589,16 @@ async function boot() {
       if (e.key === 'Enter' && e.target.matches('input.num')) e.target.blur();
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-dial], [data-jack]')) { e.preventDefault(); onPanelClick(e); }
     });
-    $(id).addEventListener('input', (e) => { if (e.target.matches('input.num')) { e.target.classList.remove('bad'); e.target.setCustomValidity(''); } });
+    $(id).addEventListener('input', (e) => {
+      if (e.target.matches('input.num')) { e.target.classList.remove('bad'); e.target.setCustomValidity(''); }
+      if (e.target.matches('[data-pot-pos]')) {          // live while sliding: the board, meter and panels follow
+        const c = findSel();
+        if (!c || c.type !== 'pot') return;
+        if (!S.potSliding) { S.potSliding = true; pushUndo(); }
+        c.params.pos = Number(e.target.value) / 100;
+        render();
+      }
+    });
   }
   $('meterCard').addEventListener('pointerdown', (e) => {
     const chip = e.target.closest('[data-probe-chip]');

@@ -10,6 +10,7 @@ Sections are numbered in the order the topics were added to the site:
   2  Wheatstone bridge: the unknown resistor at balance, the output when unbalanced
   3  Loads and bleeders: the loaded divider's output, its three currents, the load's effect
   4  Thevenin's theorem: V_th, R_th and the load current for a divider-plus-series-resistor circuit
+  5  Potentiometers: the wiper voltage as a divider, the current as a rheostat, a rheostat's range
 """
 import math
 
@@ -591,6 +592,98 @@ def thi_solve(p):
                     [f"The load's voltage is I_L × R_L = {eng3(n['vl'], 'V')}. Change R_L and only this last step changes."])
 
 
+# ====================================================================== 5. Potentiometers
+
+POTS = (1e3, 5e3, 10e3, 50e3, 100e3)
+FRACS = tuple(round(0.05 * k, 2) for k in range(1, 20))      # 5 % to 95 %
+
+
+def pct(f):
+    return f"{round(f * 100)} %"
+
+
+def potdiv_gen(rng):
+    return {"vs": rng.choice(SUPPLIES), "r": rng.choice(POTS), "frac": rng.choice(FRACS)}
+
+
+def potdiv_valid(p):
+    keys(p, "vs", "r", "frac")
+    num(p, "vs", 0.1, 1000), num(p, "r", 1, 1e8), num(p, "frac", 0.01, 0.99)
+    return True
+
+
+def potdiv_view(p):
+    return {"text": f"A {R(p['r'])} potentiometer has its two ends across a {V(p['vs'])} supply, one end grounded. The wiper is "
+                    f"{pct(p['frac'])} of the way up the track from the grounded end. Nothing is connected to the wiper. "
+                    "What voltage does the wiper sit at?",
+            "hint": "The wiper splits the track into two resistors in series, a voltage divider. The output is across the lower piece."}
+
+
+def potdiv_solve(p):
+    low = p["frac"] * p["r"]
+    v = p["vs"] * low / p["r"]
+    return Solution(Elec(v, "voltage", slips=[(p["vs"] - v, "That's the voltage across the upper piece, from the wiper to the top. "
+                                                             "The wiper's voltage is measured from ground.")]),
+                    [f"Lower piece: R_low = {pct(p['frac'])} × {R(p['r'])} = {mid(low, 'Ω')}",
+                     "Divider: V_w = V_s × R_low ÷ R",
+                     f"V_w = {V(p['vs'])} × {mid(low, 'Ω')} ÷ {R(p['r'])}",
+                     f"V_w = {eng3(v, 'V')}"],
+                    ["With no load the total resistance cancels out: the wiper's voltage is just that fraction of the supply."])
+
+
+def rheo_gen(rng, **extra):
+    return {"vs": rng.choice(SUPPLIES), "rs": resistor(rng, 330, 4.7e3), "r": rng.choice(POTS[:3]), **extra}
+
+
+def rheo_valid(p, *more):
+    keys(p, "vs", "rs", "r", *more)
+    num(p, "vs", 0.1, 1000), num(p, "rs", 1, 1e7), num(p, "r", 1, 1e8)
+    return True
+
+
+def rheo_setup(p):
+    return (f"A {V(p['vs'])} supply drives a {R(p['rs'])} fixed resistor in series with a {R(p['r'])} potentiometer wired as a "
+            "rheostat (one end and the wiper).")
+
+
+def rheo_view(p):
+    return {"text": rheo_setup(p) + f" The wiper is set so {pct(p['frac'])} of the track is in the circuit. How much current flows?",
+            "hint": "Only the part of the track between the end and the wiper counts. Add it to the fixed resistor; it's a series circuit."}
+
+
+def rheo_solve(p):
+    used = p["frac"] * p["r"]
+    i = p["vs"] / (p["rs"] + used)
+    return Solution(Elec(i, "current", slips=[(p["vs"] / (p["rs"] + p["r"]), "That uses the whole pot. Only the fraction of the "
+                                                                             "track in the circuit counts.")]),
+                    [f"Track in use: {pct(p['frac'])} × {R(p['r'])} = {mid(used, 'Ω')}",
+                     f"Total: R_T = {R(p['rs'])} + {mid(used, 'Ω')} = {mid(p['rs'] + used, 'Ω')}",
+                     f"I = V ÷ R_T = {V(p['vs'])} ÷ {mid(p['rs'] + used, 'Ω')}",
+                     f"I = {eng3(i, 'A')}"])
+
+
+def range_view(p):
+    end = "the most" if p["ask"] == "max" else "the least"
+    return {"text": rheo_setup(p) + f" Turning the pot from one end to the other, what is {end} current the circuit can draw?",
+            "hint": "At one end of its travel the rheostat adds nothing; at the other it adds its full resistance. "
+                    "Which end gives the current you want?"}
+
+
+def range_solve(p):
+    if p["ask"] == "max":
+        i = p["vs"] / p["rs"]
+        steps = ["Most current: the rheostat turned to 0 Ω, so only the fixed resistor limits it.",
+                 f"I_max = V ÷ R_s = {V(p['vs'])} ÷ {R(p['rs'])}", f"I_max = {eng3(i, 'A')}"]
+        slips = [(p["vs"] / (p["rs"] + p["r"]), "That's the least current, with the whole pot in the circuit.")]
+    else:
+        i = p["vs"] / (p["rs"] + p["r"])
+        steps = ["Least current: the whole pot in the circuit.",
+                 f"I_min = V ÷ (R_s + R_pot) = {V(p['vs'])} ÷ ({R(p['rs'])} + {R(p['r'])})", f"I_min = {eng3(i, 'A')}"]
+        slips = [(p["vs"] / p["rs"], "That's the most current, with the rheostat turned to 0 Ω.")]
+    return Solution(Elec(i, "current", slips=slips), steps,
+                    ["Without the fixed resistor, turning the rheostat to 0 Ω would short the supply."])
+
+
 TYPES = [
     Type("ohm", "1", "Ohm's law: find I, R or V", ohm_gen, ohm_valid, ohm_view, ohm_solve),
     Type("power", "1", "Power from two of V, I and R", power_gen, power_valid, power_view, power_solve),
@@ -608,4 +701,9 @@ TYPES = [
     Type("thev_v", "4", "Thevenin voltage", th_gen, th_valid, thv_view, thv_solve),
     Type("thev_r", "4", "Thevenin resistance", th_gen, th_valid, thr_view, thr_solve),
     Type("thev_il", "4", "Load current from the Thevenin equivalent", th_gen, th_valid, thi_view, thi_solve),
+    Type("pot_div", "5", "Pot as a divider: the wiper voltage", potdiv_gen, potdiv_valid, potdiv_view, potdiv_solve),
+    Type("pot_rheo", "5", "Pot as a rheostat: the current", lambda rng: rheo_gen(rng, frac=rng.choice(FRACS)),
+         lambda p: rheo_valid(p, "frac") and 0.01 <= num(p, "frac", 0.01, 0.99), rheo_view, rheo_solve),
+    Type("pot_range", "5", "Rheostat: the most or least current", lambda rng: rheo_gen(rng, ask=rng.choice(("max", "min"))),
+         lambda p: p["ask"] in ("max", "min") and rheo_valid(p, "ask"), range_view, range_solve),
 ]

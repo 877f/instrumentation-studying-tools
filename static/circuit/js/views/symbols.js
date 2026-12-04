@@ -33,6 +33,17 @@ export const SHAPES = {
     draw: (c) => '<path class="ink" d="M-40 0H-16M16 0H40"/><circle class="ink body" cx="-16" r="3"/><circle class="ink body" cx="16" r="3"/>'
       + (c.params.closed ? '<path class="ink" d="M-16 0L16 -2"/>' : '<path class="ink" d="M-16 0L12 -17"/>'),
   },
+  pot: {
+    // the zigzag from end a (left) to end b (right); the wiper pin sits above, and its arrow touches the
+    // track at the wiper position. The arrow is the drag handle (data-hit="wiper").
+    pins: { a: [-40, 0], b: [40, 0], w: [0, -40] }, axis: 'x', hit: [-30, -16, 60, 30],
+    draw: (c) => {
+      const x = Math.round(-24 + 48 * Math.max(0, Math.min(1, c.params.pos ?? 0.5)));
+      return '<path class="ink" d="M-40 0H-24l4-8 8 16 8-16 8 16 8-16 8 16 4-8H40"/>'
+        + `<path class="ink thin" d="M0 -40V-24H${x}V-13"/><path class="ink wiper-head" d="M${x - 5} -19L${x} -11L${x + 5} -19"/>`
+        + (c.id ? `<g data-hit="wiper" data-id="${String(c.id).replace(/"/g, '')}"><rect class="wiper-hit" x="${x - 16}" y="-34" width="32" height="32" rx="8"/></g>` : '');
+    },
+  },
   ground: {
     pins: { g: [0, -20] }, axis: 'y', hit: [-16, -10, 32, 24],
     draw: () => '<path class="ink" d="M0 -20V0M-14 0H14M-9 5H9M-4 10H4"/>',
@@ -76,6 +87,14 @@ export function labelSpots(comp) {
   const s = shapeOf(comp.type);
   const vertical = (s.axis === 'y') !== (((comp.layout.rot || 0) % 2) === 1);
   const { x, y } = comp.layout;
+  if (comp.type === 'pot') {      // labels go on the side away from the wiper
+    switch (((comp.layout.rot || 0) % 4 + 4) % 4) {
+      case 1: return { name: [x - 28, y - 4, 'end'], value: [x - 28, y + 13, 'end'], vertical: true };
+      case 2: return { name: [x, y - 34, 'middle'], value: [x, y - 18, 'middle'], vertical: false };
+      case 3: return { name: [x + 28, y - 4, 'start'], value: [x + 28, y + 13, 'start'], vertical: true };
+      default: return { name: [x, y + 30, 'middle'], value: [x, y + 46, 'middle'], vertical: false };
+    }
+  }
   if (vertical) return { name: [x + 28, y - 4, 'start'], value: [x + 28, y + 13, 'start'], vertical };
   return { name: [x, y - 24, 'middle'], value: [x, y + 32, 'middle'], vertical };
 }

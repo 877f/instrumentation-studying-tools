@@ -20,6 +20,7 @@ export function valueLabel(c) {
     case 'vsource': return c.style === 'battery' || !(p.ilimit > 0) ? short(p.V, 'V') : `${short(p.V, 'V')} · ${short(p.ilimit, 'A')} max`;
     case 'isource': return short(p.I, 'A');
     case 'switch': return p.closed ? 'closed' : 'open';
+    case 'pot': return `${short(p.R, 'Ω')} · ${Math.round((p.pos ?? 0.5) * 100)}%`;
     default: return '';
   }
 }

@@ -44,6 +44,16 @@
        "where": "A and B the load's terminals, R_L the load",
        "note": "Remove the load, find V_th, short the voltage sources (open any current sources), find R_th, then put the load back."}
     ]},
+    {"title": "Potentiometers", "items": [
+      {"id": "pot-div", "section": "5", "name": "Pot as a divider (no load)", "formula": "V_w = V_s × R_low ÷ R",
+       "where": "R_low the piece of track between the wiper and the grounded end, R the whole track",
+       "note": "The same as V_s × the wiper's fraction of the way up."},
+      {"id": "pot-rheo", "section": "5", "name": "Pot as a rheostat", "formula": "R_used = fraction × R\nI = V ÷ (R_s + R_used)",
+       "where": "R_s the fixed resistor in series",
+       "note": "From end to end: I_max = V ÷ R_s and I_min = V ÷ (R_s + R)."},
+      {"id": "pot-imax", "section": "5", "name": "Safe current in a pot's track", "formula": "I_max = √(P ÷ R)",
+       "note": "Holds anywhere along the track, so a rheostat turned near one end can't carry more."}
+    ]},
     {"title": "Parts", "items": [
       {"id": "led", "section": "6", "name": "LED series resistor", "formula": "R = (V_s − V_f) ÷ I_f\nP_R = I_f² × R",
        "where": "V_f the LED's forward voltage, I_f the LED current you want",
@@ -142,6 +152,28 @@
         {"front": "Zeroing a voltage source", "back": "Replace it with a short (keep any internal resistance)"},
         {"front": "Zeroing a current source", "back": "Replace it with an open"},
         {"front": "Load current from the equivalent", "back": "I_L = V_th ÷ (R_th + R_L)"}
+      ]
+    },
+    {
+      "id": "5",
+      "title": "Potentiometers",
+      "topics": "Three terminals and a wiper · the pot as a voltage divider · the pot as a rheostat · power ratings",
+      "learn": {
+        "explain": [
+          "A potentiometer (pot) is a resistive track with a terminal at each end and a third terminal, the wiper, that slides along it. Turning the knob moves the wiper. End to end the resistance never changes; what changes is how it splits: end a to the wiper, and the wiper to end b.",
+          "As a voltage divider, both ends go across a supply and the output comes from the wiper. Unloaded, the wiper sits at the same fraction of the supply as its position along the track: halfway gives half the voltage. A load on the wiper pulls that voltage down, just like any loaded divider.",
+          "As a rheostat, only one end and the wiper are used, so it's a variable resistor in series with whatever it controls. The unused end is often tied to the wiper. Always keep a fixed resistor in series: turned to 0 Ω, a rheostat by itself would short the supply.",
+          "A pot's power rating is for the whole track. As a rheostat turned near one end, all the current crowds into a short piece of track, so the safe current is only √(P ÷ R) no matter where the wiper is."
+        ],
+        "example": {"type": "pot_rheo", "params": {"vs": 12, "rs": 470, "r": 1000, "frac": 0.5}, "title": "A rheostat halfway"},
+        "bench": {"label": "Open a pot divider on the bench", "href": "/tools/circuit/bench#ex=pot-divider"}
+      },
+      "flashcards": [
+        {"front": "Potentiometer", "back": "A resistive track with two ends and a sliding wiper: three terminals"},
+        {"front": "Pot as a voltage divider", "back": "Ends across the supply, output from the wiper"},
+        {"front": "Pot as a rheostat", "back": "One end and the wiper: a variable resistor in series with the load"},
+        {"front": "Why a fixed resistor with a rheostat?", "back": "Turned to 0 Ω, the rheostat alone would short the supply"},
+        {"front": "Safe current in a pot's track", "back": "I_max = √(P ÷ R), anywhere along the track"}
       ]
     }
   ]
