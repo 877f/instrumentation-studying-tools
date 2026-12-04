@@ -76,6 +76,28 @@
         {"front": "Voltage divider output", "back": "V_out = V_in × R_2 ÷ (R_1 + R_2)"},
         {"front": "Current divider", "back": "I_1 = I_T × R_2 ÷ (R_1 + R_2): the smaller resistor takes more current"}
       ]
+    },
+    {
+      "id": "2",
+      "title": "Wheatstone bridge",
+      "topics": "Balance · solving for an unknown resistor · the output voltage when unbalanced · bridges with sensors",
+      "learn": {
+        "explain": [
+          "A Wheatstone bridge is two voltage dividers side by side across one supply. The left leg is R1 on top of R2, and the right leg is R3 on top of R4. A meter connects the two midpoints, A (between R1 and R2) and B (between R3 and R4).",
+          "When R1 ÷ R2 equals R3 ÷ R4, both legs split the supply the same way, so A and B sit at the same voltage and the meter reads 0 V. That's called balance. It doesn't depend on the supply voltage at all.",
+          "Balance is how a bridge measures an unknown resistor: put the unknown in one position, adjust a known resistor until the meter reads zero, then solve the balance equation for the unknown. A zero reading is easy to see precisely, even with a cheap meter.",
+          "Unbalanced, the output is the difference between the two midpoint voltages: work out each leg as a voltage divider, then subtract. With a sensor such as a strain gauge in one position, a tiny change in its resistance makes a small output voltage you can measure. That's how load cells and many temperature sensors work."
+        ],
+        "example": {"type": "bridge_out", "params": {"vs": 10, "r1": 1000, "r2": 1000, "r3": 1000, "r4": 1200}, "title": "An unbalanced 10 V bridge"},
+        "bench": {"label": "Open this bridge on the bench", "href": "/tools/circuit/bench#ex=bridge"}
+      },
+      "flashcards": [
+        {"front": "Wheatstone bridge balance", "back": "R_1 ÷ R_2 = R_3 ÷ R_4: both midpoints at the same voltage, output 0 V"},
+        {"front": "The unknown R_4 at balance", "back": "R_4 = R_3 × R_2 ÷ R_1"},
+        {"front": "Bridge output when unbalanced", "back": "V_out = V_A − V_B, each midpoint worked out as a voltage divider"},
+        {"front": "Why measure at balance?", "back": "A zero reading doesn't depend on the supply voltage or the meter's accuracy"},
+        {"front": "A bridge with a strain gauge", "back": "A small change in the gauge's resistance unbalances the bridge and makes a small output voltage"}
+      ]
     }
   ]
 }

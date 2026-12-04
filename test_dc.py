@@ -25,7 +25,7 @@ DC = BY_ID["dc-circuits"]
 GEO = BY_ID["geometry-ch2"]
 N = 200
 # Sections planned for later phases (formula-page links to them show "coming soon" until they exist).
-PLANNED = {"2", "3", "4", "5", "6", "7", "8", "9", "10"}
+PLANNED = {"3", "4", "5", "6", "7", "8", "9", "10"}
 failures, passed = [], [0]
 
 
@@ -64,6 +64,14 @@ HAND = [
     ("vdiv", {"vin": 24, "r1": 33000, "r2": 5600}, "3.48 V", 24 * 5600 / 38600),       # 3.482 V
     ("idiv", {"it": 0.015, "r1": 8200, "r2": 12000}, "8.91 mA", 0.015 * 12000 / 20200),  # 8.911 mA
     ("idiv", {"it": 0.03, "r1": 1000, "r2": 2000}, "20.0 mA", 0.02),                   # 30 mA × 2/3
+    # Wheatstone bridge: R1 over R2 on the left, R3 over R4 on the right, output V_A − V_B
+    ("bridge_rx", {"find": "r4", "r1": 1000, "r2": 2200, "r3": 4700}, "10.3 kΩ", 10340),           # 4.7k × 2.2k ÷ 1k
+    ("bridge_rx", {"find": "r1", "r2": 1000, "r3": 4700, "r4": 2200}, "2.14 kΩ", 1000 * 4700 / 2200),  # 2136 Ω
+    ("bridge_rx", {"find": "r3", "r1": 1000, "r2": 1000, "r4": 1500}, "1.50 kΩ", 1500),          # equal left leg
+    ("bridge_out", {"vs": 10, "r1": 1000, "r2": 1000, "r3": 1000, "r4": 1200}, "-455 mV",
+     10 * (0.5 - 1200 / 2200)),                                                                   # 5 − 5.4545 V
+    ("bridge_out", {"vs": 12, "r1": 2000, "r2": 1000, "r3": 1000, "r4": 1000}, "-2.00 V", -2),    # 4 V − 6 V
+    ("bridge_out", {"vs": 12, "r1": 1000, "r2": 2000, "r3": 1000, "r4": 1000}, "2.00 V", 2),      # 8 V − 6 V
 ]
 
 
@@ -151,7 +159,7 @@ def generator_tests():
             no_formula(v.get("hint") or "", where + " hint")
             sol = t.solve(p)
             a = sol.answer
-            check(isinstance(a, Elec) and a.value > 0, f"{where}: answer {a.value}")
+            check(isinstance(a, Elec) and (a.value > 0 or (a.signed and a.value != 0)), f"{where}: answer {a.value}")
             check(a.check(a.shown())["status"] == "correct", f"{where}: {a.shown()} doesn't grade as right")
             check(len(sol.steps) >= 2 and a.shown() in sol.steps[-1], f"{where}: last step should state the answer")
             lo, hi = seen.get(a.quantity, (a.value, a.value))
@@ -177,6 +185,8 @@ def learn_tests():
     ex = s1["learn"]["example"]
     check(ex["answer"] == "8.00 V", f"Basics worked example: {ex['answer']}")
     check(ex["steps"][-1] == "V_out = 8.00 V", f"worked example's last step {ex['steps'][-1]!r}")
+    ex2 = next(s for s in d["sections"] if s["id"] == "2")["learn"]["example"]
+    check(ex2["answer"] == "-455 mV", f"bridge worked example: {ex2['answer']} (hand: 10 × (1/2 − 1.2/2.2) = −0.4545 V)")
     check(all(s.get("learn") for s in d["sections"]), "every DC section has a Learn tab")
     check(all(s["formulas"] for s in d["sections"]), "every section has a formula card")
     for s in d["sections"]:

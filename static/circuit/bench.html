@@ -22,11 +22,13 @@
       <button class="tbtn" id="redoBtn" title="Redo (Ctrl+Y)">Redo</button>
       <button class="tbtn" id="overlayBtn" aria-pressed="false" title="Show each part's current and voltage drop">Show values</button>
       <button class="tbtn" id="formulaBtn" aria-pressed="false" title="Show the formula behind each meter reading, with this circuit's numbers">Show formulas</button>
+      <button class="tbtn" id="guessBtn" aria-pressed="false" title="Hide the tool panels' answers until you type your own guess and check it">Let me guess first</button>
       <select class="tbtn" id="examples" aria-label="Load an example">
         <option value="">Examples…</option>
         <option value="demo">Teacher demo (meter mistakes tour)</option>
         <option value="divider">Voltage divider</option>
         <option value="series-parallel">Series-parallel</option>
+        <option value="bridge">Wheatstone bridge</option>
       </select>
       <button class="tbtn" id="clearBtn" title="Remove everything from the board (undo brings it back)">Clear board</button>
       <button class="tbtn" id="shareBtn" title="Copy a link to this circuit">Share</button>
@@ -78,6 +80,7 @@
     <aside class="side">
       <section class="card demo-card" id="demoCard" hidden aria-label="Teacher demo"></section>
       <section class="card meter-card" id="meterCard"><div id="meterInner"></div></section>
+      <section class="card tools-card" id="toolsCard" hidden aria-live="polite"></section>
       <section class="card" id="issues" hidden></section>
     </aside>
   </div>

@@ -160,6 +160,8 @@ A DC circuit builder and multimeter trainer at `/tools/circuit`. It runs entirel
 
 **Show formulas** (top bar) puts the formula behind the meter's reading under the meter, with the circuit's own numbers, and links to that formula on the DC Circuits formula page. It's off until you press it, and the bench remembers the setting.
 
+**Tool panels** appear under the meter when the circuit calls for one. The **Wheatstone bridge** panel (Examples → Wheatstone bridge, or any bridge you draw) shows the four arms, the two ratios, whether it's balanced, the output voltage, and any one resistor solved for balance, with a button to set it. **Let me guess first** (top bar) hides those answers behind a box with Check and Show me, so you work them out first; it's off until you press it. Show formulas adds each answer's formula with the numbers plugged in.
+
 ## Study guide: DC Circuits & Components
 
 Topics from the Instrumentation, Automation & Robotics class, at `/#/study/dc-circuits`. Topics are added one at a time; so far:
@@ -167,8 +169,9 @@ Topics from the Instrumentation, Automation & Robotics class, at `/#/study/dc-ci
 | Section | Covers |
 |---|---|
 | 1 · Basics | Ohm's law, power, series and parallel, voltage and current dividers |
+| 2 · Wheatstone bridge | The unknown resistor at balance; the output voltage when unbalanced (a signed answer: red lead on the left midpoint) |
 
-Coming next, in this order: Wheatstone bridge, loaded dividers and bleeder resistors, Thevenin, potentiometers, LEDs, fuses, capacitors and RC, transducers, then jumpers, wire colors and the resistor color code.
+Coming next, in this order: loaded dividers and bleeder resistors, Thevenin, potentiometers, LEDs, fuses, capacitors and RC, transducers, then jumpers, wire colors and the resistor color code.
 
 Each section opens on **Learn**: a plain-English explanation, the key formulas, one worked example, and a button that opens the matching circuit on the Circuit Bench. **Practice**, **Formulas** and **Cards** work like Geometry's. The worked example is solved by the same code that grades Practice, so its numbers can't drift from the answer key.
 

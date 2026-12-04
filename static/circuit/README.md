@@ -24,6 +24,12 @@ The circuit autosaves in the browser. **Share** copies a link that holds the who
 - current through a cut wire: I = V ÷ R for a resistor in series with the meter
 - ohms: R = V ÷ I, from the meter's own test source
 
+**Tool panels** sit under the meter and appear when the circuit has something they explain. They're built in `js/views/tools.js` from pure analysis modules:
+
+- **Wheatstone bridge** (`js/core/bridge.js`): found from the wiring (a supply with two legs, each one part from the top rail to a midpoint and one from the midpoint to the bottom rail), so a hand-drawn bridge works too. Roles go in reading order: the leg whose top part has the lower id is the left leg (R1 over R2, midpoint A). It shows the ratios R1 ÷ R2 and R3 ÷ R4, Balanced or Not balanced (ratios within 0.1 %), the open-circuit output V_A − V_B = V_s × (R2 ÷ (R1 + R2) − R4 ÷ (R3 + R4)) using the supply's actual terminal voltage, a note when something across A–B loads it, and any one resistor solved for balance with a button that sets it. Tests: `tests/circuit/bridge.test.mjs`.
+
+**Let me guess first** (top bar, off by default, remembered) hides each panel answer behind a box with Check and Show me. A guess is right within 1 %; a wrong one gets a words-only hint (wrong sign, a power of 10 off, close, or the panel's own hint). The answer stays revealed until its value changes, so editing the circuit asks for a new guess. Req blocks keep their own check, which is always on. With **Show formulas** on, each revealed answer also shows its formula with the numbers.
+
 Values come from the solve with the meter in the circuit, so they agree with the display. Nothing shows for a setup mistake (the warnings cover those) or for a part inside a Req block whose Req isn't checked yet. Each formula links to the DC Circuits study guide's formula page (`/#/study/dc-circuits/formulas/<id>`). The logic is `js/core/explain.js`, tested in `tests/circuit/explain.test.mjs`.
 
 **Req blocks** (the **Req block** tool) are for working series-parallel circuits by hand. A block sits on the board like one resistor (dashed outline, labelled `Req = ?`). Double-click it, or press **Open**, to open a window with its own small board between ports A and B; build any mix of resistors and further Req blocks in there. Close it and the block is one resistor in series again.
@@ -61,6 +67,8 @@ js/core/solver.js      solve(circuit, { freq }) → node voltages, part currents
 js/core/share.js       circuit ↔ compressed URL hash
 js/core/blocks.js      Req blocks: scopes, Req, guess grading, KCL/KVL lines
 js/core/explain.js     "Show formulas": the formula behind a meter reading, with the circuit's numbers
+js/core/bridge.js      Wheatstone bridge: find it from the wiring, balance, unknown resistor, output
+js/views/tools.js      tool panels under the meter, and the "Let me guess first" answer rows
 js/components/*.js     one file per part type
 js/components/registry.js   the list of part types
 js/meter/meter-model.js     puts the meter into the circuit as real parts and reads it

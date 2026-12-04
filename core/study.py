@@ -135,7 +135,8 @@ def _shape(a):
         u = a.unit
         return {"kind": "number", "placeholder": f"{a.label.capitalize()} in {u}", "unit": u,
                 "keys": [["k", "k"], ["m", "m"], ["µ", "µ"], [u, u]],
-                "formats": f"Unit optional · prefixes work: 4.7k, 4.7 k{u}, 2.5e-3 · within 1 %"}
+                "formats": f"Unit optional · prefixes work: 4.7k, 4.7 k{u}, 2.5e-3 · within 1 %"
+                           + (" · it can be negative: -455m" if a.signed else "")}
     if isinstance(a, Num):
         if a.dim == "radian":
             return {"kind": "number", "placeholder": "Radians: 0.393 or pi/8", "unit": "rad",

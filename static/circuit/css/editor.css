@@ -321,8 +321,39 @@ select.tbtn option { color: #17191b; }
 .fbox-empty { margin: 10px 0 0; font-style: italic; }
 .q-p { color: var(--ink); font-weight: 700; }
 
+/* tool panels under the meter (Wheatstone bridge, …) */
+.tools-sep { border: 0; border-top: 1px solid var(--hairline); margin: 18px -16px 12px; }
+.bgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.bcell { display: grid; gap: 1px; padding: 7px 9px; border-radius: 9px; background: var(--faceplate-2); border: 1px solid var(--hairline); }
+.bcell span { font: 750 13px var(--f-sans); }
+.bcell span small { font-weight: 600; color: var(--ink-muted); }
+.bcell b { font: 700 15px var(--f-mono); }
+.bcell > small { font-size: 11.5px; color: var(--ink-muted); }
+.brat { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin-top: 10px; font: 600 14px var(--f-mono); }
+.tools-card .verdict { margin-top: 10px; }
+.tools-card .eq { overflow-x: auto; }
+.tools-card .eq > div { white-space: pre-wrap; }
+.tools-card .eq span { white-space: nowrap; }
+.tools-card .eq sub, .arow sub { font-size: .75em; }
+.arow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 8px; }
+.arow .alabel { font: 650 14.5px var(--f-sans); }
+.arow .aval { font: 700 18px var(--f-mono); }
+.arow .aval.q { color: var(--ink-muted); }
+.arow .okmark { color: var(--go-ink); font: 700 12.5px var(--f-sans); }
+.arow .tag { color: var(--ink-muted); font: italic 600 12.5px var(--f-sans); }
+.ains { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.ains .gin { flex: 1 1 130px; min-width: 0; box-sizing: border-box; font: 600 16px var(--f-mono); color: var(--ink); background: var(--faceplate-2);
+  border: 1px solid var(--hairline); border-radius: 9px; padding: 9px 10px; }
+.ains .gin:focus { outline: 2px solid var(--sel); outline-offset: 1px; }
+.gmsg { width: 100%; margin: 2px 0 0; color: var(--amber-ink); font-size: 13.5px; line-height: 1.4; }
+.field.inline { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+
 @media (max-width: 960px) {
   .app { height: auto; min-height: 100dvh; }
+  .topbar { padding: 8px 12px; gap: 8px; }
+  .tb-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .topbar .tbtn { padding: 8px 10px; font-size: 13px; }
+  .topbar select.tbtn { width: 118px; }
   .workspace { grid-template-columns: minmax(0, 1fr); padding: 0 12px 24px; }
   .palette { flex-direction: row; overflow-x: auto; padding-bottom: 2px; }
   .tool { min-width: 70px; }

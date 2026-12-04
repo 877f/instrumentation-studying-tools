@@ -12,6 +12,8 @@ import { renderBoard, indexCircuit, findTarget, attachPoint, bounds, short } fro
 import { SHAPES, snap, pinDir, nearestOn, resistorBands, E12, E24 } from './views/symbols.js';
 import { buildDemo, DEMO_STEPS } from './demo.js';
 import { readingFormula } from './core/explain.js';
+import { analyzeBridge } from './core/bridge.js';
+import { bridgePanel, gradeAnswer } from './views/tools.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
@@ -48,6 +50,11 @@ const S = {
   ghostAt: null,
   overlay: false,
   formulas: false,                         // "Show formulas": the formula behind each meter reading
+  guessFirst: false,                       // "Let me guess first": tool panels hide answers until checked
+  guesses: {},                             // tool-panel answers: key → { how: 'checked'|'shown'|'wrong', msg }
+  gdrafts: {},                             // typed-but-unchecked tool-panel guesses, by key
+  answers: new Map(),                      // key → { value, hint } for the answers on screen now
+  bridgeUnknown: 'R4',                     // the bridge panel's unknown resistor
   view: { x: -60, y: -40, scale: 1 },
   pending: null,                           // wire being drawn: { from: term, to: [x,y], fresh: junction id or null }
   probeDrag: null,
@@ -297,7 +304,7 @@ let saveTimer = 0;
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => store.set({ circuit: S.circuit, probes: S.probes, meter: S.meter, overlay: S.overlay,
-    formulas: S.formulas }), 250);
+    formulas: S.formulas, guessFirst: S.guessFirst }), 250);
 }
 
 function loadState(d) {
@@ -318,6 +325,7 @@ function loadState(d) {
   if (d.meter) S.meter = { ...initialMeter(), ...d.meter, probes: { red: null, black: null } };
   if (typeof d.overlay === 'boolean') S.overlay = d.overlay;
   if (typeof d.formulas === 'boolean') S.formulas = d.formulas;
+  if (typeof d.guessFirst === 'boolean') S.guessFirst = d.guessFirst;
   dropStaleProbes();
   return true;
 }
@@ -341,6 +349,20 @@ function example(name) {
     add('resistor', 300, 200, 1, { R: 2000, Pmax: 0.25 });
     add('ground', 100, 300, 0);
     w('V1.p', 'R1.a', 'vh'); w('R1.b', 'R2.a', 'hv'); w('R2.b', 'V1.n'); w('GND1.g', 'V1.n');
+  } else if (name === 'bridge') {
+    // Left leg R1 over R2 (midpoint J1 = A), right leg R3 over R4 (J2 = B). R4 is the "unknown":
+    // 1.2 kΩ against 1 kΩ in the other three, so the bridge starts out of balance.
+    add('vsource', 80, 200, 0, { ...PRESETS.bench, V: 10 });
+    add('resistor', 240, 140, 1, { R: 1000, Pmax: 0.25 });
+    add('resistor', 240, 260, 1, { R: 1000, Pmax: 0.25 });
+    add('resistor', 400, 140, 1, { R: 1000, Pmax: 0.25 });
+    add('resistor', 400, 260, 1, { R: 1200, Pmax: 0.25 });
+    add('junction', 240, 200, 0);
+    add('junction', 400, 200, 0);
+    add('ground', 80, 360, 0);
+    w('V1.p', 'R1.a', 'vh'); w('R1.a', 'R3.a');
+    w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('R3.b', 'J2.j'); w('J2.j', 'R4.a');
+    w('R2.b', 'V1.n', 'hv'); w('R4.b', 'R2.b'); w('GND1.g', 'V1.n');
   } else if (name === 'series-parallel') {
     add('vsource', 100, 220, 0, { ...PRESETS.bench, V: 24 });
     add('resistor', 180, 120, 0, { R: 100, Pmax: 1 });
@@ -527,6 +549,7 @@ function render() {
   renderInspector(m);
   renderDemo();
   renderMeter(m);
+  renderTools(m);
   renderIssues(m);
   renderStatus();
   const ghostEl = $('probeGhost');
@@ -544,6 +567,7 @@ function renderToolbar() {
   $('clearBtn').disabled = !S.circuit.components.length;
   $('overlayBtn').setAttribute('aria-pressed', String(S.overlay));
   $('formulaBtn').setAttribute('aria-pressed', String(S.formulas));
+  $('guessBtn').setAttribute('aria-pressed', String(S.guessFirst));
 }
 
 function paletteIcon(p) {
@@ -839,6 +863,32 @@ function formulaBox(m) {
   return `<div class="fbox"><b>${esc(f.title)}</b>
     <div class="eq">${f.lines.map((l) => `<div>${line(l)}</div>`).join('')}</div>
     <a class="link small" href="${FORMULA_PAGE}${f.id ? `/${encodeURIComponent(f.id)}` : ''}" target="_blank" rel="noopener">${f.id ? 'This formula on the formula page' : 'All formulas'} ↗</a></div>`;
+}
+
+/* ---------------------------------------------------------- tool panels */
+
+function renderTools(m) {
+  const ctx = { guessFirst: S.guessFirst, formulas: S.formulas, guesses: S.guesses, drafts: S.gdrafts, answers: new Map() };
+  const html = [
+    bridgePanel(ctx, analyzeBridge(S.circuit, m.base, { registry }), S.bridgeUnknown),
+  ].filter(Boolean).join('<hr class="tools-sep">');
+  S.answers = ctx.answers;
+  const el = $('toolsCard');
+  el.hidden = !html;
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+
+function checkGuess(key) {
+  const a = S.answers.get(key);
+  if (!a) return;
+  const res = gradeAnswer(S.gdrafts[key], a.value, a.hint);
+  S.guesses[key] = res.ok ? { how: 'checked' } : { how: 'wrong', msg: res.msg };
+  if (res.ok) { delete S.gdrafts[key]; toast('Correct.'); }
+  render();
+  if (!res.ok) {
+    const box = $('toolsCard').querySelector(`[data-guess-key="${CSS.escape(key)}"]`);
+    if (box) { box.focus(); box.select(); }
+  }
 }
 
 /* -------------------------------------------------------------- issues */
@@ -1188,6 +1238,24 @@ function act(name, el) {
       }
       return;
     }
+    case 'guess-check':
+      checkGuess(el.dataset.key);
+      return;
+    case 'guess-show':
+      S.guesses[el.dataset.key] = { how: 'shown' };
+      render();
+      return;
+    case 'bridge-set': {
+      const f = findGlobal(S.circuit, el.dataset.id);
+      const part = f && f.item;
+      const v = Number(el.dataset.value);
+      if (!part || part.type !== 'resistor' || !(v > 0)) return;
+      pushUndo();
+      part.params.R = Number(v.toPrecision(6));
+      afterChange();
+      toast(`${el.dataset.id} set to ${formatEng(v, 'Ω')}. The bridge is balanced: the output reads 0 V.`);
+      return;
+    }
     case 'req-show': {
       const blk = blockAt(S.circuit, S.path);
       if (!blk) return;
@@ -1334,6 +1402,16 @@ async function boot() {
   $('redoBtn').onclick = redo;
   $('overlayBtn').onclick = () => { S.overlay = !S.overlay; save(); render(); };
   $('formulaBtn').onclick = () => { S.formulas = !S.formulas; save(); render(); };
+  $('guessBtn').onclick = () => { S.guessFirst = !S.guessFirst; save(); render(); };
+  const tools = $('toolsCard');
+  tools.addEventListener('click', onPanelClick);
+  tools.addEventListener('input', (e) => { if (e.target.matches('.gin')) S.gdrafts[e.target.dataset.guessKey] = e.target.value; });
+  tools.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('.gin')) { e.preventDefault(); checkGuess(e.target.dataset.guessKey); }
+  });
+  tools.addEventListener('change', (e) => {
+    if (e.target.matches('[data-bridge-unknown]')) { S.bridgeUnknown = e.target.value; render(); }
+  });
   $('shareBtn').onclick = share;
   $('clearBtn').onclick = clearBoard;
   $('fitBtn').onclick = fit;

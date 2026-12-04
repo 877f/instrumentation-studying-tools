@@ -7,6 +7,7 @@ the worked steps, shown after Check, do.
 
 Sections are numbered in the order the topics were added to the site:
   1  Basics: Ohm's law, power, series and parallel, voltage and current dividers
+  2  Wheatstone bridge: the unknown resistor at balance, the output when unbalanced
 """
 import math
 
@@ -314,6 +315,103 @@ def idiv_solve(p):
                     [f"Check: I2 = {eng3(it - i1, 'A')}, and I1 + I2 = {A(it)}."])
 
 
+# ====================================================================== 2. Wheatstone bridge
+# Left leg R1 (top) over R2, midpoint A; right leg R3 (top) over R4, midpoint B. Output = V_A − V_B.
+
+ROLES = ("r1", "r2", "r3", "r4")
+BALANCE = {"r1": ("r2", "r3", "r4"), "r2": ("r1", "r4", "r3"), "r3": ("r1", "r4", "r2"), "r4": ("r3", "r2", "r1")}
+
+
+def legs_text(p, unknown=None):
+    """'The left leg is R1 (1 kΩ) on top and R2 (2.2 kΩ) on the bottom; the right leg is R3 (…) on top and R4 (…) on the bottom.'"""
+    def one(k):
+        return f"{k.upper()} (unknown)" if k == unknown else f"{k.upper()} ({R(p[k])})"
+    return (f"The left leg is {one('r1')} on top and {one('r2')} on the bottom; "
+            f"the right leg is {one('r3')} on top and {one('r4')} on the bottom.")
+
+
+def rx_gen(rng):
+    find = rng.choice(ROLES)
+    while True:                       # keep the unknown a believable resistor, 47 Ω to 100 kΩ
+        p = {"find": find, **{k: resistor(rng, 100, 10e3) for k in ROLES if k != find}}
+        if 47 <= rx_solve(p).answer.value <= 100e3:
+            return p
+
+
+def rx_valid(p):
+    find = p["find"]
+    if find not in ROLES:
+        return False
+    keys(p, "find", *[k for k in ROLES if k != find])
+    for k in ROLES:
+        if k != find:
+            num(p, k, 1, 1e7)
+    return True
+
+
+def rx_view(p):
+    return {"text": f"A Wheatstone bridge is balanced: the meter across its midpoints reads 0 V. {legs_text(p, p['find'])} "
+                    f"What is {p['find'].upper()}?",
+            "hint": "At balance both legs split the supply in the same ratio. Set the left leg's ratio equal to the right "
+                    "leg's and solve for the unknown."}
+
+
+def rx_solve(p):
+    f = p["find"]
+    a, b, c = BALANCE[f]
+    x = p[a] * p[b] / p[c]
+    F, A_, B_, C_ = f.upper(), a.upper(), b.upper(), c.upper()
+    wrong = p[c] * p[b] / p[a] if a != c else None
+    slips = [(wrong, "That's the ratio upside down. Write R1 ÷ R2 = R3 ÷ R4 first, then solve for the unknown.")] if wrong else []
+    return Solution(Elec(x, "resistance", slips=slips),
+                    ["Balance: R1 ÷ R2 = R3 ÷ R4",
+                     f"Solve for {F}: {F} = {A_} × {B_} ÷ {C_}",
+                     f"{F} = {R(p[a])} × {R(p[b])} ÷ {R(p[c])}",
+                     f"{F} = {eng3(x, 'Ω')}"],
+                    ["A balanced bridge doesn't depend on the supply voltage, so it isn't given."])
+
+
+def bout_gen(rng):
+    while True:
+        p = {"vs": rng.choice((5, 10, 12, 15, 24)), **{k: resistor(rng, 470, 10e3) for k in ROLES}}
+        left, right = p["r1"] / p["r2"], p["r3"] / p["r4"]
+        if abs(left - right) > 0.05 * max(left, right) and abs(bout(p)) >= 0.01:
+            return p
+
+
+def bout(p):
+    return p["vs"] * (p["r2"] / (p["r1"] + p["r2"]) - p["r4"] / (p["r3"] + p["r4"]))
+
+
+def bout_valid(p):
+    keys(p, "vs", *ROLES)
+    num(p, "vs", 0.1, 1000)
+    for k in ROLES:
+        num(p, k, 1, 1e7)
+    return abs(bout(p)) > 1e-9
+
+
+def bout_view(p):
+    return {"text": f"A Wheatstone bridge runs from a {V(p['vs'])} supply. {legs_text(p)} A voltmeter has its red lead on the "
+                    "left midpoint and its black lead on the right midpoint. What does it read?",
+            "hint": "Each leg is a voltage divider. Find each midpoint's voltage from the bottom rail, then subtract the "
+                    "black lead's voltage from the red lead's."}
+
+
+def bout_solve(p):
+    vs, r1, r2, r3, r4 = p["vs"], p["r1"], p["r2"], p["r3"], p["r4"]
+    va, vb = vs * r2 / (r1 + r2), vs * r4 / (r3 + r4)
+    out = va - vb
+    note = ("Negative means the right midpoint is the higher one: swap the leads and the meter reads "
+            f"+{eng3(-out, 'V')}." if out < 0 else "Positive means the left midpoint is the higher one.")
+    return Solution(Elec(out, "voltage", signed=True),
+                    [f"Left midpoint: V_A = V_s × R2 ÷ (R1 + R2) = {V(vs)} × {R(r2)} ÷ ({R(r1)} + {R(r2)}) = {mid(va, 'V')}",
+                     f"Right midpoint: V_B = V_s × R4 ÷ (R3 + R4) = {V(vs)} × {R(r4)} ÷ ({R(r3)} + {R(r4)}) = {mid(vb, 'V')}",
+                     f"Reading: V_A − V_B = {mid(va, 'V')} − {mid(vb, 'V')}",
+                     f"V_out = {eng3(out, 'V')}"],
+                    [note])
+
+
 TYPES = [
     Type("ohm", "1", "Ohm's law: find I, R or V", ohm_gen, ohm_valid, ohm_view, ohm_solve),
     Type("power", "1", "Power from two of V, I and R", power_gen, power_valid, power_view, power_solve),
@@ -321,4 +419,6 @@ TYPES = [
     Type("parallel", "1", "Parallel resistance", parallel_gen, parallel_valid, parallel_view, parallel_solve),
     Type("vdiv", "1", "Voltage divider", vdiv_gen, vdiv_valid, vdiv_view, vdiv_solve),
     Type("idiv", "1", "Current divider", idiv_gen, idiv_valid, idiv_view, idiv_solve),
+    Type("bridge_rx", "2", "Bridge: the unknown resistor at balance", rx_gen, rx_valid, rx_view, rx_solve),
+    Type("bridge_out", "2", "Bridge: output voltage when unbalanced", bout_gen, bout_valid, bout_view, bout_solve),
 ]
