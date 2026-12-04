@@ -310,6 +310,17 @@ select.tbtn option { color: #17191b; }
 .eq .okmark { display: block; color: var(--go-ink); font: 700 12px var(--f-sans); }
 .lockmsg { font-style: italic; }
 
+/* Show formulas: the formula behind the reading, under the meter */
+.fbox { margin-top: 12px; padding: 11px 12px 6px; border-radius: 11px; background: var(--faceplate-2); border: 1px solid var(--hairline); }
+.fbox b { font: 800 14px/1.25 var(--f-sans); }
+.fbox .eq { margin-top: 8px; background: var(--faceplate); overflow-x: auto; }
+.fbox .eq sub { font-size: .75em; }
+.fbox .eq > div { white-space: pre-wrap; }
+.fbox .eq span { white-space: nowrap; }
+.fbox .link.small { display: inline-block; padding: 8px 0 4px; font-size: 13.5px; }
+.fbox-empty { margin: 10px 0 0; font-style: italic; }
+.q-p { color: var(--ink); font-weight: 700; }
+
 @media (max-width: 960px) {
   .app { height: auto; min-height: 100dvh; }
   .workspace { grid-template-columns: minmax(0, 1fr); padding: 0 12px 24px; }

@@ -4,16 +4,18 @@
    renderToken, getChapters, getChapter, verdictHTML, showErr, insertAtCursor, scrollToEl) and instruments.js
    (meterSVG, miniMeterSVG, scaleHTML, lamp, band, animateInstruments).
    Routes:  #/study                                    the study-guide chapters
-            #/study/<chapter>[/sections|quiz|cards|progress]
-            #/study/<chapter>/<section>[/practice|formulas|cards|textbook]
+            #/study/<chapter>[/sections|formulas|quiz|cards|progress]   (formulas: chapters with a formula page)
+            #/study/<chapter>/formulas/<formula id>                       the formula page, scrolled to one formula
+            #/study/<chapter>/<section>[/learn|practice|formulas|cards|textbook]   (learn: sections that have one)
             #/study/<chapter>/quiz/run   ·   #/study/<chapter>/quiz/results
    Progress (attempts, right answers, last seen, per kind of problem) is saved in this browser only.
    Figures arrive from the server as ready-to-draw primitives (core/figures.py); figureSVG() just draws them. */
 
 const SG_KEYS = { progress: 'inn.study.v1', prefs: 'inn.study.prefs.v1', quiz: 'inn.study.quiz.v1' };
 const SG = { prog: null, prefs: null, quiz: undefined, lastQuiz: null, practice: {}, textbook: {}, deck: null };
-const CH_TABS = { sections: 'Sections', quiz: 'Quiz', cards: 'Cards', progress: 'Progress' };
-const SEC_TABS = { practice: 'Practice', formulas: 'Formulas', cards: 'Cards', textbook: 'Textbook' };
+const CH_TABS = { sections: 'Sections', formulas: 'Formulas', quiz: 'Quiz', cards: 'Cards', progress: 'Progress' };
+const SEC_TABS = { learn: 'Learn', practice: 'Practice', formulas: 'Formulas', cards: 'Cards', textbook: 'Textbook' };
+const chTabs = (c) => Object.keys(CH_TABS).filter((t) => t !== 'formulas' || c.formula_page);
 const STUDY_ROUTES = { study: (arg, token) => studyRoute(token) };
 
 /* ------------------------------------------------------- progress (this browser) */
@@ -49,7 +51,14 @@ function sgSavePrefs() { store.set(SG_KEYS.prefs, sgPrefs()); }
 function sgQuiz() { if (SG.quiz === undefined) SG.quiz = store.get(SG_KEYS.quiz); return SG.quiz; }
 function sgSaveQuiz() { SG.quiz ? store.set(SG_KEYS.quiz, SG.quiz) : store.del(SG_KEYS.quiz); }
 function secBand(c, sid) { return band(c.sections.findIndex((s) => s.id === sid) + 1); }
-function multiline(s) { return rich(s).replace(/\n/g, '<br>'); }
+/* Subscripts and exponents for circuit formulas: R_T, V_out, R_{12} and e^(−t ÷ τ). Geometry content never
+   contains "_" or "^(" (test_dc.py checks), so only chapters that use them change. */
+function sub(html) {
+  return html.replace(/_\{([^}]*)\}/g, '<sub>$1</sub>').replace(/_([A-Za-z0-9]+)/g, '<sub>$1</sub>')
+    .replace(/\^\(([^)]*)\)/g, '<sup>$1</sup>');
+}
+function txt(s) { return sub(rich(s)); }
+function multiline(s) { return txt(s).replace(/\n/g, '<br>'); }
 
 /* ------------------------------------------------------------------- figures */
 
@@ -76,8 +85,8 @@ async function studyRoute(token) {
   if (a === 'quiz' && b === 'run') return sgQuiz() && sgQuiz().chapter === c.id ? quizRunView(c) : go(`#/study/${c.id}/quiz`, true);
   if (a === 'quiz' && b === 'results') return SG.lastQuiz ? quizResultsView(c) : go(`#/study/${c.id}/quiz`, true);
   const sec = c.sections.find((s) => s.id === a);
-  if (sec) return sectionView(c, sec, Object.hasOwn(SEC_TABS, b) ? b : 'practice');
-  return chapterPage(c, Object.hasOwn(CH_TABS, a) ? a : 'sections');
+  if (sec) return sectionView(c, sec, Object.hasOwn(SEC_TABS, b) ? b : null);
+  return chapterPage(c, chTabs(c).includes(a) ? a : 'sections', b);
 }
 
 /* ---------------------------------------------------------- home and landing */
@@ -118,7 +127,7 @@ function sectionList(c) {
   }).join('')}</ul>`;
 }
 
-function chapterPage(c, tab) {
+function chapterPage(c, tab, focus) {
   const ms = sgMastery(c.id, c.type_ids);
   app.innerHTML = `${rail('#/', 'Chapters')}
     <div class="ch-grid">
@@ -129,12 +138,12 @@ function chapterPage(c, tab) {
       </div><p class="lede">${esc(c.intro)}</p></header>
       <aside class="ch-aside">${studyMeter(c, ms)}${sectionList(c)}</aside>
       <div class="ch-main">
-        <nav class="tabs">${Object.entries(CH_TABS).map(([t, label]) => `<a href="#/study/${esc(c.id)}/${t}"
-          class="${t === tab ? 'on' : ''}" ${t === tab ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+        <nav class="tabs">${chTabs(c).map((t) => `<a href="#/study/${esc(c.id)}/${t}"
+          class="${t === tab ? 'on' : ''}" ${t === tab ? 'aria-current="page"' : ''}>${CH_TABS[t]}</a>`).join('')}</nav>
         <div id="tab"></div>
       </div>
     </div>`;
-  ({ sections: sectionsTab, quiz: quizTab, cards: chapterCardsTab, progress: studyProgressTab })[tab](c, $('tab'));
+  ({ sections: sectionsTab, formulas: sgFormulaPage, quiz: quizTab, cards: chapterCardsTab, progress: studyProgressTab })[tab](c, $('tab'), focus);
   animateInstruments(app);
 }
 
@@ -159,8 +168,8 @@ function sectionsTab(c, el) {
 /* --------------------------------------------------------------- section page */
 
 function sectionView(c, sec, tab) {
-  const tabs = Object.keys(SEC_TABS).filter((t) => t !== 'textbook' || (c.textbook && sec.textbook));
-  if (!tabs.includes(tab)) tab = 'practice';
+  const tabs = Object.keys(SEC_TABS).filter((t) => (t !== 'textbook' || (c.textbook && sec.textbook)) && (t !== 'learn' || sec.learn));
+  if (!tabs.includes(tab)) tab = tabs.includes('learn') ? 'learn' : 'practice';
   const ms = sgMastery(c.id, secTypes(sec));
   app.innerHTML = `${rail(`#/study/${esc(c.id)}`, c.title)}
     <div class="sg-page">
@@ -176,16 +185,58 @@ function sectionView(c, sec, tab) {
     </div>`;
   animateInstruments(app);
   const el = $('tab');
+  if (tab === 'learn') return sgLearnTab(c, sec, el);
   if (tab === 'formulas') return sgFormulaCard(sec, el);
   if (tab === 'cards') return deckView(el, sec.flashcards.map((f) => ({ ...f, sec: sec.id })), `${c.id}|${sec.id}`);
   if (tab === 'textbook') return textbookTab(c, sec, el);
   return sgPracticeTab(c, sec, el);
 }
 
+function formulaHTML(f, extra = '') {
+  return `<div class="f" ${f.id ? `id="f-${esc(f.id)}"` : ''}><div class="f-name">${esc(f.name)}</div><div class="f-eq">${multiline(f.formula)}</div>
+    ${f.where ? `<div class="f-where">${txt(f.where)}</div>` : ''}${f.note ? `<div class="f-note">${txt(f.note)}</div>` : ''}${extra}</div>`;
+}
+
 function sgFormulaCard(sec, el) {
   el.innerHTML = `<div class="sheet">${sec.formulas.map((g) => `<section class="face"><h2 class="label">${esc(g.title)}</h2>
-    ${g.items.map((f) => `<div class="f"><div class="f-name">${esc(f.name)}</div><div class="f-eq">${multiline(f.formula)}</div>
-      ${f.note ? `<div class="f-note">${rich(f.note)}</div>` : ''}</div>`).join('')}</section>`).join('')}</div>`;
+    ${g.items.map((f) => formulaHTML(f)).join('')}</section>`).join('')}</div>`;
+}
+
+/* The chapter's single formula page: every formula, each linked to the section that teaches it. */
+function sgFormulaPage(c, el, focus) {
+  const secs = new Map(c.sections.map((s) => [s.id, s]));
+  el.innerHTML = `<p class="fine sg-fp-intro">Every formula in this chapter on one page. Each one links to its topic:
+      a plain-English explanation, a worked example and practice.</p>
+    <div class="sheet">${c.formula_page.map((g) => `<section class="face"><h2 class="label">${esc(g.title)}</h2>
+    ${g.items.map((f) => {
+    const s = secs.get(f.section);
+    const link = s ? `<a class="f-link" href="#/study/${esc(c.id)}/${esc(s.id)}/learn">Topic: ${esc(s.title)} →</a>`
+      : '<span class="f-link soon">Topic page coming soon</span>';
+    return formulaHTML(f, link);
+  }).join('')}</section>`).join('')}</div>`;
+  const hit = focus && document.getElementById(`f-${focus}`);
+  if (hit) {
+    hit.classList.add('hit');
+    requestAnimationFrame(() => scrollToEl(hit));
+  }
+}
+
+/* Learn: the explanation, the key formulas, one worked example (solved by the server), then practice. */
+function sgLearnTab(c, sec, el) {
+  const L = sec.learn;
+  const ex = L.example;
+  el.innerHTML = `<section class="face sg-learn"><h2 class="label">In plain English</h2>
+      ${L.explain.map((p) => `<p>${txt(p)}</p>`).join('')}</section>
+    <section class="face sg-learn"><h2 class="label">Key formulas</h2>
+      ${sec.formulas.map((g) => g.items.map((f) => formulaHTML(f)).join('')).join('')}
+      ${c.formula_page ? `<a class="f-link" href="#/study/${esc(c.id)}/formulas">Every formula on one page →</a>` : ''}</section>
+    ${ex ? `<section class="face sg-learn"><h2 class="label">Worked example · ${esc(ex.title)}</h2>
+      ${figureSVG(ex.figure)}<p class="qtext">${multiline(ex.text)}</p>
+      <ol class="sg-steps">${ex.steps.map((s) => `<li>${txt(s)}</li>`).join('')}</ol>
+      <p class="sg-ans">Answer: <b class="mono">${txt(ex.answer)}</b></p>
+      ${(ex.notes || []).map((n) => `<div class="note">${txt(n)}</div>`).join('')}</section>` : ''}
+    <div class="sg-learn-go"><a class="btn primary" href="#/study/${esc(c.id)}/${esc(sec.id)}/practice">Practice with fresh numbers</a>
+      ${L.bench ? `<a class="btn" href="${esc(L.bench.href)}">${esc(L.bench.label)}</a>` : ''}</div>`;
 }
 
 /* ------------------------------------------------- one problem: practice and textbook */
@@ -294,8 +345,8 @@ async function sgProblemSteps(c, st) {
 
 function solutionHTML(res, open) {
   return `<details class="face solution" ${open ? 'open' : ''}><summary>Worked steps</summary>
-    <ol>${res.steps.map((s) => `<li>${rich(s)}</li>`).join('')}</ol>
-    ${(res.notes || []).map((n) => `<div class="note">${rich(n)}</div>`).join('')}</details>`;
+    <ol>${res.steps.map((s) => `<li>${txt(s)}</li>`).join('')}</ol>
+    ${(res.notes || []).map((n) => `<div class="note">${txt(n)}</div>`).join('')}</details>`;
 }
 
 function answerLine(res) {

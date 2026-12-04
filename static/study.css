@@ -84,3 +84,25 @@ a.level { color: var(--text); text-decoration: none; }
 .sg-card.flipped .sg-card-text { font: 600 clamp(19px, 2.4vw, 23px)/1.45 var(--f-mono); font-variant-ligatures: none; }
 .sg-card-hint { font-size: 13.5px; color: var(--muted); }
 .sg-deck-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+
+/* ------------------------------------------------ Learn tab and the formula page (dc-circuits) */
+
+.f-eq sub, .f-where sub, .f-note sub, .sg-learn sub, .solution sub, .sg-card-text sub { font-size: .72em; line-height: 0; }
+.f-eq sup, .sg-learn sup, .solution sup { font-size: .72em; line-height: 0; }
+.f-where { margin-top: 3px; font-size: 14px; color: var(--muted); font-style: italic; }
+.f-link { display: inline-block; margin: 6px 0 2px; font-weight: 700; font-size: 14.5px; color: inherit;
+  text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
+.f-link:hover { text-decoration-color: currentColor; }
+.f-link.soon { color: var(--muted); font-weight: 600; text-decoration: none; }
+.f.hit { margin: 0 -12px; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--faceplate) 82%, var(--amber, #f2b705)); }
+.sg-fp-intro { margin: 0 0 14px; }
+.sg-learn { margin-bottom: 16px; padding: 18px 20px; }
+.sg-learn p { margin: 8px 0 0; font-size: 16.5px; line-height: 1.55; }
+.sg-learn .f:first-of-type { border-top: 0; }
+.sg-learn .qtext { margin-top: 10px; }
+.sg-steps { margin: 10px 0 0; padding-left: 24px; font: 500 15.5px/1.6 var(--f-mono); font-variant-ligatures: none; }
+.sg-ans { font-size: 17px; }
+.sg-learn .note { margin: 12px 0 0; }
+.sg-learn-go { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 24px; }
+.sg-learn-go .btn { flex: 1 1 220px; text-align: center; }

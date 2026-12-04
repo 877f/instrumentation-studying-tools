@@ -1,0 +1,252 @@
+"""DC Circuits & Components study guide: hand-calculated answers, the electrical answer checker,
+every generator, the Learn tabs, the formula page and the API.
+
+    py test_dc.py
+
+1. Hand-calculated  fixed givens for every kind of problem, against answers worked out by hand.
+2. Checker          prefixes, units, the 1 % tolerance, slips, signs.
+3. Generators       200 seeds per kind: valid givens after a JSON round trip, a positive finite answer
+                    that grades as right, no formula in the question or hint, worked steps present.
+4. Learn + formulas each worked example solves to its hand answer; the formula page has every formula
+                    the class needs, unique ids, and links only to sections that exist or are planned;
+                    geometry content has no "_" or "^(" (study.js turns those into sub/superscripts).
+5. API              end to end through Flask's test client.
+"""
+import json
+import random
+import sys
+
+import app as server
+from chapters import BY_ID
+from core.elec import Elec
+
+sys.stdout.reconfigure(encoding="utf-8")
+DC = BY_ID["dc-circuits"]
+GEO = BY_ID["geometry-ch2"]
+N = 200
+# Sections planned for later phases (formula-page links to them show "coming soon" until they exist).
+PLANNED = {"2", "3", "4", "5", "6", "7", "8", "9", "10"}
+failures, passed = [], [0]
+
+
+def check(ok, msg):
+    if ok:
+        passed[0] += 1
+    else:
+        failures.append(msg)
+
+
+def section(title):
+    print(f"\n== {title}")
+
+
+def no_formula(text, where):
+    """Same rule as test_problems.py: question screens never show an equation."""
+    check(not any(ch in text for ch in "=×÷*/^√²"), f"{where}: shows a formula during the question: {text!r}")
+
+
+# ------------------------------------------------------------ 1. hand-calculated
+
+HAND = [
+    # (type, givens, shown answer, value)  — each value worked out by hand
+    ("ohm", {"find": "I", "v": 12, "r": 4700}, "2.55 mA", 12 / 4700),                 # 12 ÷ 4700 = 2.553 mA
+    ("ohm", {"find": "R", "v": 12, "i": 0.004}, "3.00 kΩ", 3000),                      # 12 ÷ 0.004
+    ("ohm", {"find": "V", "i": 0.025, "r": 220}, "5.50 V", 5.5),                       # 0.025 × 220
+    ("power", {"pair": "VI", "v": 12, "i": 0.025}, "300 mW", 0.3),                     # 12 × 0.025
+    ("power", {"pair": "IR", "i": 0.02, "r": 100}, "40.0 mW", 0.04),                   # 0.02² × 100
+    ("power", {"pair": "VR", "v": 12, "r": 1000}, "144 mW", 0.144),                    # 144 ÷ 1000
+    ("series", {"ask": "RT", "v": 13, "rs": [1000, 2200, 3300]}, "6.50 kΩ", 6500),     # 1000 + 2200 + 3300
+    ("series", {"ask": "I", "v": 13, "rs": [1000, 2200, 3300]}, "2.00 mA", 0.002),     # 13 ÷ 6500
+    ("parallel", {"rs": [1000, 1000]}, "500 Ω", 500),                                  # equal pair: half
+    ("parallel", {"rs": [1000, 2000, 2000]}, "500 Ω", 500),                            # 1/(1m + 0.5m + 0.5m)
+    ("parallel", {"rs": [100, 220]}, "68.8 Ω", 68.75),                                 # 22000 ÷ 320
+    ("vdiv", {"vin": 12, "r1": 1000, "r2": 2000}, "8.00 V", 8),                        # 12 × 2/3
+    ("vdiv", {"vin": 24, "r1": 33000, "r2": 5600}, "3.48 V", 24 * 5600 / 38600),       # 3.482 V
+    ("idiv", {"it": 0.015, "r1": 8200, "r2": 12000}, "8.91 mA", 0.015 * 12000 / 20200),  # 8.911 mA
+    ("idiv", {"it": 0.03, "r1": 1000, "r2": 2000}, "20.0 mA", 0.02),                   # 30 mA × 2/3
+]
+
+
+def hand_tests():
+    section("1. HAND-CALCULATED ANSWERS")
+    for tid, params, shown, value in HAND:
+        t = DC.by_type[tid]
+        check(t.valid(params), f"{tid} {params}: fails valid()")
+        a = t.solve(params).answer
+        check(abs(a.value - value) <= 1e-9 * abs(value), f"{tid} {params}: {a.value}, hand answer {value}")
+        check(a.shown() == shown, f"{tid} {params}: shown {a.shown()!r}, expected {shown!r}")
+        check(a.check(shown)["status"] == "correct", f"{tid} {params}: its own {shown!r} doesn't grade as right")
+    print(f"  {len(HAND)} problems match the hand answers")
+
+
+# ------------------------------------------------------------------ 2. checker
+
+def checker_tests():
+    section("2. CHECKER")
+    cases = 0
+
+    def expect(ans, raw, want, needle=None):
+        nonlocal cases
+        cases += 1
+        got = ans.check(raw)
+        ok = got["status"] == want and (needle is None or needle.lower() in (got["message"] or "").lower())
+        check(ok, f"{raw!r} -> {got['status']} ({got['message']}), expected {want}" + (f" with {needle!r}" if needle else ""))
+
+    r = Elec(4700, "resistance")
+    for raw in ("4.7k", "4700", "4.7 kΩ", "4.7 kohm", "4.7 kilohms", "4,700", "4.7e3", "4.7 x 10^3", "4.70 kΩ", "4.7K"):
+        expect(r, raw, "correct")
+    expect(r, "4.7", "incorrect", "power of 10")
+    expect(r, "4.7 mA", "incorrect", "wrong kind of unit")
+    expect(r, "47k", "incorrect", "power of 10")
+    expect(r, "four point seven", "unparsed")
+    expect(r, "", "unparsed")
+    expect(r, "-4.7k", "incorrect", "positive")
+
+    i = Elec(12 / 4700, "current")                    # 2.553 mA
+    for raw in ("2.55 mA", "2.55m", "2.553 mA", "0.00255", "2550 uA", "2550 µA", "2.53 mA", "2.57 mA"):
+        expect(i, raw, "correct")
+    expect(i, "2.5 mA", "incorrect", "close")
+    expect(i, "2.55", "incorrect", "power of 10")
+    expect(i, "2.55 mV", "incorrect", "wrong kind of unit")
+    expect(i, "3 mA", "incorrect")
+
+    big = Elec(4.7e6, "resistance")
+    expect(big, "4.7 Mohm", "correct")
+    expect(big, "4.7 mohm", "incorrect", "prefix case")
+
+    signed = Elec(-0.25, "voltage", signed=True)
+    expect(signed, "-0.25", "correct")
+    expect(signed, "-250 mV", "correct")
+    expect(signed, "0.25", "incorrect", "wrong sign")
+
+    slip = Elec(8, "voltage", slips=[(4, "That's the drop across R1.")])
+    expect(slip, "4 V", "incorrect", "drop across R1")
+
+    zero = Elec(0, "voltage", signed=True)
+    expect(zero, "0", "correct")
+    expect(zero, "0 V", "correct")
+    expect(zero, "0.1", "incorrect")
+
+    check(Elec(0.5, "current").shown() == "500 mA", "500 mA")
+    check(Elec(24, "voltage").shown() == "24.0 V", "24.0 V")
+    check(Elec(3600, "power").shown() == "3.60 kW", "3.60 kW")
+    check(Elec(68.75, "resistance").unrounded() == "68.75 Ω", "unrounded 68.75 Ω")
+    check(Elec(500, "resistance").unrounded() is None, "no unrounded for an exact 500 Ω")
+    print(f"  {cases} checker cases")
+
+
+# --------------------------------------------------------------- 3. generators
+
+def generator_tests():
+    section(f"3. GENERATORS ({N} seeds per kind)")
+    for t in DC.types:
+        rng = random.Random(f"dc:{t.id}")
+        seen = {}                                     # quantity -> (smallest, largest) answer
+        for k in range(N):
+            p = json.loads(json.dumps(t.generate(rng)))
+            where = f"{t.id} seed {k} {p}"
+            check(t.valid(p), f"{where}: fails valid() after JSON")
+            v = t.view(p)
+            no_formula(v["text"], where + " text")
+            no_formula(v.get("hint") or "", where + " hint")
+            sol = t.solve(p)
+            a = sol.answer
+            check(isinstance(a, Elec) and a.value > 0, f"{where}: answer {a.value}")
+            check(a.check(a.shown())["status"] == "correct", f"{where}: {a.shown()} doesn't grade as right")
+            check(len(sol.steps) >= 2 and a.shown() in sol.steps[-1], f"{where}: last step should state the answer")
+            lo, hi = seen.get(a.quantity, (a.value, a.value))
+            seen[a.quantity] = (min(lo, a.value), max(hi, a.value))
+        print(f"  {t.id:9} " + " · ".join(f"{q} {Elec(lo, q).shown()} to {Elec(hi, q).shown()}" for q, (lo, hi) in seen.items()))
+    # bad givens are refused, not crashed on
+    for t, bad in ((DC.by_type["ohm"], {"find": "I", "v": True, "r": 100}), (DC.by_type["ohm"], {"find": "X"}),
+                   (DC.by_type["series"], {"ask": "RT", "v": 12, "rs": [1000]}),
+                   (DC.by_type["parallel"], {"rs": [1000, -5]}), (DC.by_type["vdiv"], {"vin": 12, "r1": "1k", "r2": 1000}),
+                   (DC.by_type["idiv"], {"it": float("nan"), "r1": 1, "r2": 1})):
+        check(not t.valid(bad), f"{t.id}: accepted bad givens {bad}")
+
+
+# ------------------------------------------------------- 4. learn + formula page
+
+NEEDED = {"ohm", "power", "series", "parallel", "vdiv", "idiv", "bridge", "thevenin", "rc", "led"}
+
+
+def learn_tests():
+    section("4. LEARN TABS AND THE FORMULA PAGE")
+    d = DC.detail()
+    s1 = next(s for s in d["sections"] if s["id"] == "1")
+    ex = s1["learn"]["example"]
+    check(ex["answer"] == "8.00 V", f"Basics worked example: {ex['answer']}")
+    check(ex["steps"][-1] == "V_out = 8.00 V", f"worked example's last step {ex['steps'][-1]!r}")
+    check(all(s.get("learn") for s in d["sections"]), "every DC section has a Learn tab")
+    check(all(s["formulas"] for s in d["sections"]), "every section has a formula card")
+    for s in d["sections"]:
+        for k, p in enumerate(s["learn"]["explain"]):
+            check(len(p) > 40, f"section {s['id']} explanation {k} is too short")
+        check(s["learn"].get("bench", {}).get("href", "").startswith("/tools/circuit/bench"), f"section {s['id']}: bench link")
+
+    ids = [g["id"] for f in d["formula_page"] for g in f["items"]]
+    check(NEEDED <= set(ids), f"formula page is missing {NEEDED - set(ids)}")
+    have = {s["id"] for s in d["sections"]}
+    for f in d["formula_page"]:
+        for g in f["items"]:
+            check(g.get("section") in have | PLANNED, f"formula {g['id']} links to unknown section {g.get('section')}")
+            check(g["formula"].strip() and g["name"].strip(), f"formula {g['id']} needs a name and a formula")
+
+    # study.js turns "_x" and "^(...)" into sub/superscripts; geometry must not be affected
+    raw = open("content/study/geometry-ch2/chapter.json", encoding="utf-8").read()
+    check("_" not in raw.replace('"textbook"', "") and "^(" not in raw, "geometry chapter.json has _ or ^(")
+    rng = random.Random(5)
+    for t in GEO.types:
+        for _ in range(20):
+            p = t.generate(rng)
+            v, sol = t.view(p), t.solve(p)
+            blob = " ".join([v["text"], v.get("hint") or "", *sol.steps, *sol.notes, sol.answer.shown()])
+            check("_" not in blob and "^(" not in blob, f"geometry {t.id} output has _ or ^(: {blob[:120]}")
+    print(f"  {len(ids)} formulas on the page; Learn tabs and links checked")
+
+
+# ----------------------------------------------------------------------- 5. API
+
+def api_tests():
+    section("5. API")
+    c = server.app.test_client()
+    chapters = c.get("/api/chapters").get_json()
+    check(any(x["id"] == "dc-circuits" for x in chapters), "dc-circuits missing from /api/chapters")
+    d = c.get("/api/chapters/dc-circuits").get_json()
+    check(d["formula_page"] and d["sections"][0]["learn"]["example"]["answer"] == "8.00 V", "detail: formula page and Learn")
+    geo = c.get("/api/chapters/geometry-ch2").get_json()
+    check("formula_page" not in geo and all("learn" not in s for s in geo["sections"]), "geometry stays as it was")
+
+    for t in DC.types:
+        q = c.post("/api/study/problem", json={"chapter": "dc-circuits", "section": t.section, "type": t.id}).get_json()["question"]
+        check(q["type"] == t.id and q["answer"]["kind"] == "number" and "value" not in json.dumps(q["answer"]), f"{t.id}: problem shape")
+        body = {"chapter": "dc-circuits", "type": q["type"], "params": q["params"]}
+        rev = c.post("/api/study/reveal", json=body).get_json()
+        check(rev["status"] == "revealed" and rev["steps"], f"{t.id}: reveal")
+        got = c.post("/api/study/check", json={**body, "answer": rev["answer"]}).get_json()
+        check(got["status"] == "correct", f"{t.id}: its own answer {rev['answer']!r} graded {got['status']}")
+        check(c.post("/api/study/check", json={**body, "answer": "zzz"}).get_json()["status"] == "unparsed", f"{t.id}: junk")
+    bad = {"chapter": "dc-circuits", "type": "ohm", "params": {"find": "I", "v": 12, "r": 0}, "answer": "1"}
+    check(c.post("/api/study/check", json=bad).status_code == 400, "zero resistance -> 400")
+    qz = c.post("/api/study/quiz", json={"chapter": "dc-circuits", "sections": ["1"], "count": 6}).get_json()
+    check(len(qz["questions"]) == 6, "quiz of 6")
+    print("  routes, shapes, grading and refusals")
+
+
+def report():
+    section("RESULT")
+    if failures:
+        print(f"  {len(failures)} FAILURE(S) of {passed[0] + len(failures)} checks:")
+        for f in failures[:60]:
+            print("   - " + f)
+        sys.exit(1)
+    print(f"  All {passed[0]} checks passed.")
+
+
+if __name__ == "__main__":
+    hand_tests()
+    checker_tests()
+    generator_tests()
+    learn_tests()
+    api_tests()
+    report()

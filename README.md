@@ -7,7 +7,7 @@ The home screen lists the study modules. There are three kinds:
 - **Worksheet chapters**, such as Chapter 2 and [Chapter 3: Electrical Calculations](#chapter-3-electrical-calculations): numeric problems from a worksheet, explained below.
 - **Formula drills**, such as the Ohm's Law Wheel: you type formulas from memory. See [Ohm's Law Wheel](#ohms-law-wheel).
 - **Problem sets**, such as [Household kWh](#household-kwh) and [Circuit Diagrams](#circuit-diagrams): levels of problems with several answer boxes, drawn as a table or a circuit.
-- **Study guides**, such as [Geometry, Chapter 2](#study-guide-geometry-chapter-2): formula cards, practice with fresh numbers, quizzes, flashcards and saved progress, by section. Also at `/study/`.
+- **Study guides**, such as [Geometry, Chapter 2](#study-guide-geometry-chapter-2) and [DC Circuits & Components](#study-guide-dc-circuits--components): formula cards, practice with fresh numbers, quizzes, flashcards and saved progress, by section. Also at `/study/`.
 
 Each worksheet chapter has three tabs:
 
@@ -158,6 +158,35 @@ Defaults I chose:
 
 A DC circuit builder and multimeter trainer at `/tools/circuit`. It runs entirely in the browser; Flask only serves its pages. The code, and how to add parts or meters, is in [`static/circuit/README.md`](static/circuit/README.md). The solver debug page is at `/tools/circuit/debug`.
 
+**Show formulas** (top bar) puts the formula behind the meter's reading under the meter, with the circuit's own numbers, and links to that formula on the DC Circuits formula page. It's off until you press it, and the bench remembers the setting.
+
+## Study guide: DC Circuits & Components
+
+Topics from the Instrumentation, Automation & Robotics class, at `/#/study/dc-circuits`. Topics are added one at a time; so far:
+
+| Section | Covers |
+|---|---|
+| 1 · Basics | Ohm's law, power, series and parallel, voltage and current dividers |
+
+Coming next, in this order: Wheatstone bridge, loaded dividers and bleeder resistors, Thevenin, potentiometers, LEDs, fuses, capacitors and RC, transducers, then jumpers, wire colors and the resistor color code.
+
+Each section opens on **Learn**: a plain-English explanation, the key formulas, one worked example, and a button that opens the matching circuit on the Circuit Bench. **Practice**, **Formulas** and **Cards** work like Geometry's. The worked example is solved by the same code that grades Practice, so its numbers can't drift from the answer key.
+
+The chapter's **Formulas** tab is one page with every formula: Ohm's law, power, series and parallel, voltage and current dividers, the loaded divider with a bleeder, Wheatstone balance and output, Thevenin, the LED series resistor and the RC time constant. Each links to its topic. Formulas whose topic isn't built yet say "Topic page coming soon". `#/study/dc-circuits/formulas/<id>` (for example `.../formulas/vdiv`) jumps to one formula; the bench uses these links.
+
+**Typing answers:** units and prefixes are optional: `4.7k`, `4.7 kΩ`, `4.7 kohm`, `4700`, `2.55 mA`, `2550 uA`. Prefix case matters only for m (milli) vs M (mega). Right means within **1 %**. Answers show to 3 significant figures with an SI prefix, keeping trailing zeros: `8.00 V`, `2.55 mA`, `4.79 kΩ`.
+
+Question screens never show a formula, and hints are words only. Formulas appear in the worked steps after Check, on Learn, and on the Formulas tabs.
+
+Choices I made:
+
+- **1 % tolerance**, like the problem sets, rather than Geometry's 0.5 %.
+- **Sections are numbered in the order they're added**, most useful first, not in textbook order.
+- **A Basics section** was added so Ohm's law, power, series/parallel and the dividers have a topic to link to from the formula page.
+- **Practice numbers** use standard E12 resistor values, supplies from 5 V to 48 V and currents from 1 mA to 100 mA. Ohm's-law voltage answers stay at or under 50 V.
+
+The content is `content/study/dc-circuits/` (`chapter.json` and `problems.py`). Electrical answers are `core/elec.py`. `py test_dc.py` checks every kind of problem against hand-worked answers, the answer checker, 200 random problems per kind (including that no question or hint shows a formula), the Learn tabs, the formula page and the API.
+
 ## Study guide: Geometry, Chapter 2
 
 Technical Math Chapter 2, in four sections: 2.1 Angles and lines, 2.2 Triangles, 2.3 Quadrilaterals, 2.4 Circles. It's on the home screen and at `/study/`. Each section has:
@@ -201,6 +230,7 @@ A study chapter is **a folder in `content/study/`**, found at startup. No code c
 3. In `problems.py`, write a `Type` for each kind of problem: `generate(rng)`, `valid(params)`, `view(params)` (text, hint, figure) and `solve(params)`. Figures use the helpers in `core/figures.py`.
 4. Start the app. It generates problems for every type and checks that each one passes `valid()` and that its own answer grades as right, so a typo stops it with an error.
 5. Optionally, add a private textbook file and name it in `chapter.json` as `"textbook"`.
+6. Optionally, give a section a `"learn"` block (`explain` paragraphs, an `example` naming one of its problem types with fixed givens, and a `bench` link) and the chapter a `"formula_page"`. A section with no `"formulas"` gets its card from the formula-page items that name it. `content/study/dc-circuits/` uses all of these, with `core.elec.Elec` answers (volts, amps, ohms and watts with SI prefixes).
 
 `py test_study.py` checks every textbook fixture (skipped without the private file), over 100 checker cases, 200 random problems per type, the privacy rules, and the API.
 
@@ -341,6 +371,7 @@ py test_wheel.py               # Ohm's Law Wheel checker: 12 formulas x spelling
 py test_app.py                 # grader and API tests
 py test_problems.py            # Household kWh and Circuit Diagrams: 200 random questions per level
 py test_study.py               # study guide: textbook fixtures, answer checker, 200 problems per type, privacy, API
+py test_dc.py                  # DC Circuits study guide: hand-worked answers, electrical checker, 200 problems per type, formula page
 node --test                    # Circuit Bench: solver vs hand-calculated circuits, edge cases (tests/circuit/)
 ```
 
@@ -366,6 +397,7 @@ If the page loads on the computer but the phone times out, the Wi-Fi probably bl
 | `content/study/` | Study-guide chapters, one folder each: `chapter.json` plus `problems.py` |
 | `content/private/` | Gitignored. The textbook's own exercises for the local-only Textbook set |
 | `core/study.py`, `core/answers.py`, `core/figures.py` | Study-guide engine: chapter loading, answer checking and textbook-style rounding, SVG figures |
+| `core/elec.py` | Electrical answers for circuit study chapters: SI prefixes, 1 % tolerance, 3 significant figures |
 | `static/study.js`, `static/study.css` | Study-guide pages |
 | `run.sh`, `run.bat` | Run the site on your own computer for testing, with live reload |
 | `scripts/keepalive.py` | Pings the site so it stays awake |

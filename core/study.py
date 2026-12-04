@@ -21,6 +21,7 @@ from decimal import Decimal
 
 from core import answers
 from core.answers import Ident, Num, Sym
+from core.elec import Elec
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT = os.path.join(BASE, "content", "study")
@@ -130,6 +131,11 @@ def pick_letters(rng, n, pool="ABCDEFGHJKLMNPRSTUVWXYZ"):
 
 def _shape(a):
     """What the answer box needs to know: never the answer itself."""
+    if isinstance(a, Elec):
+        u = a.unit
+        return {"kind": "number", "placeholder": f"{a.label.capitalize()} in {u}", "unit": u,
+                "keys": [["k", "k"], ["m", "m"], ["µ", "µ"], [u, u]],
+                "formats": f"Unit optional · prefixes work: 4.7k, 4.7 k{u}, 2.5e-3 · within 1 %"}
     if isinstance(a, Num):
         if a.dim == "radian":
             return {"kind": "number", "placeholder": "Radians: 0.393 or pi/8", "unit": "rad",
@@ -181,7 +187,10 @@ class StudyChapter:
         assert all(t.section in self.section_ids for t in self.types), f"{self.id}: type in an unknown section"
         self.textbook_path = os.path.join(private_dir, meta["textbook"]) if meta.get("textbook") else None
         self._tb = (None, None)
+        # Optional extras (dc-circuits uses them): a Learn tab per section and one chapter-wide formula page.
+        self.formula_page = meta.get("formula_page")
         self._self_check()
+        self._check_learn()
 
     def _self_check(self):
         """Every generated problem must pass valid(), and its own answer must grade as right (catches typos)."""
@@ -194,6 +203,48 @@ class StudyChapter:
                 if isinstance(a, Num):
                     assert a.value.is_finite() and a.value > 0, f"{self.id} {t.id}: answer {a.value} for {p}"
                     assert a.check(a.number())["status"] == "correct", f"{self.id} {t.id}: {a.shown()} fails itself"
+                if isinstance(a, Elec):
+                    assert a.signed or a.value > 0, f"{self.id} {t.id}: answer {a.value} for {p}"
+                    assert a.check(a.shown())["status"] == "correct", f"{self.id} {t.id}: {a.shown()} fails itself"
+
+    def _check_learn(self):
+        """Each Learn tab's worked example is a real problem: its type exists in that section and its
+        givens pass valid(). Each formula-page entry names a section that exists, or none."""
+        for s in self.sections:
+            ex = (s.get("learn") or {}).get("example")
+            if ex:
+                t = self.by_type.get(ex["type"])
+                assert t and t.section == s["id"], f"{self.id} {s['id']}: worked example type {ex['type']!r}"
+                assert t.valid(ex["params"]), f"{self.id} {s['id']}: worked example givens fail valid()"
+        ids = [g.get("id") for f in self.formula_page or [] for g in f["items"]]
+        assert all(ids) and len(set(ids)) == len(ids), f"{self.id}: formula-page items need unique ids"
+        for s in self.sections:
+            assert s.get("formulas") or self.section_formulas(s["id"]), f"{self.id} {s['id']}: no formulas"
+
+    def section_formulas(self, sid):
+        """A section's formula card. Written in the section itself, or else gathered from the formula-page
+        items that link to it (an item may name a section that isn't built yet; it just has no link then)."""
+        out = []
+        for f in self.formula_page or []:
+            items = [{k: g[k] for k in ("name", "formula", "note", "where") if g.get(k)} for g in f["items"]
+                     if g.get("section") == sid]
+            if items:
+                out.append({"title": f["title"], "items": items})
+        return out
+
+    def learn(self, s):
+        """A section's Learn tab, with the worked example solved by its problem type (so it's never stale)."""
+        lr = s.get("learn")
+        if not lr:
+            return None
+        out = {k: v for k, v in lr.items() if k != "example"}
+        ex = lr.get("example")
+        if ex:
+            t = self.by_type[ex["type"]]
+            v, sol = t.view(ex["params"]), t.solve(ex["params"])
+            out["example"] = {"title": ex.get("title") or t.title, "text": v["text"], "figure": v.get("figure"),
+                              "steps": sol.steps, "answer": sol.answer.shown(), "notes": sol.notes}
+        return out
 
     # -- the private textbook set --------------------------------------------
 
@@ -239,10 +290,15 @@ class StudyChapter:
         counts = {}
         for item in (tb or {}).get("items", []):
             counts[item.get("section")] = counts.get(item.get("section"), 0) + 1
-        return {**self.summary(), "intro": self.intro, "textbook": tb is not None,
-                "sections": [{**{k: s.get(k) for k in ("id", "title", "topics", "formulas", "flashcards")},
-                              "types": [{"id": t.id, "title": t.title} for t in self.types if t.section == s["id"]],
-                              "textbook": counts.get(s["id"], 0)} for s in self.sections]}
+        out = {**self.summary(), "intro": self.intro, "textbook": tb is not None,
+               "sections": [{**{k: s.get(k) for k in ("id", "title", "topics", "flashcards")},
+                             "formulas": s.get("formulas") or self.section_formulas(s["id"]),
+                             "types": [{"id": t.id, "title": t.title} for t in self.types if t.section == s["id"]],
+                             "textbook": counts.get(s["id"], 0),
+                             **({"learn": self.learn(s)} if s.get("learn") else {})} for s in self.sections]}
+        if self.formula_page:
+            out["formula_page"] = self.formula_page
+        return out
 
     def question(self, t, params, text=None, label=None):
         v = t.view(params)

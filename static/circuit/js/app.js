@@ -11,8 +11,10 @@ import { meterFace } from './views/meter-face.js';
 import { renderBoard, indexCircuit, findTarget, attachPoint, bounds, short } from './views/schematic.js';
 import { SHAPES, snap, pinDir, nearestOn, resistorBands, E12, E24 } from './views/symbols.js';
 import { buildDemo, DEMO_STEPS } from './demo.js';
+import { readingFormula } from './core/explain.js';
 
 const STORE_KEY = 'circuit-bench:v1';
+const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -45,6 +47,7 @@ const S = {
   ghostRot: 0,
   ghostAt: null,
   overlay: false,
+  formulas: false,                         // "Show formulas": the formula behind each meter reading
   view: { x: -60, y: -40, scale: 1 },
   pending: null,                           // wire being drawn: { from: term, to: [x,y], fresh: junction id or null }
   probeDrag: null,
@@ -293,7 +296,8 @@ function flash() {
 let saveTimer = 0;
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => store.set({ circuit: S.circuit, probes: S.probes, meter: S.meter, overlay: S.overlay }), 250);
+  saveTimer = setTimeout(() => store.set({ circuit: S.circuit, probes: S.probes, meter: S.meter, overlay: S.overlay,
+    formulas: S.formulas }), 250);
 }
 
 function loadState(d) {
@@ -313,6 +317,7 @@ function loadState(d) {
   S.probes = d.probes || { red: null, black: null };
   if (d.meter) S.meter = { ...initialMeter(), ...d.meter, probes: { red: null, black: null } };
   if (typeof d.overlay === 'boolean') S.overlay = d.overlay;
+  if (typeof d.formulas === 'boolean') S.formulas = d.formulas;
   dropStaleProbes();
   return true;
 }
@@ -538,6 +543,7 @@ function renderToolbar() {
   $('redoBtn').disabled = !S.redo.length;
   $('clearBtn').disabled = !S.circuit.components.length;
   $('overlayBtn').setAttribute('aria-pressed', String(S.overlay));
+  $('formulaBtn').setAttribute('aria-pressed', String(S.formulas));
 }
 
 function paletteIcon(p) {
@@ -806,11 +812,33 @@ function renderMeter(m) {
     <p class="help center small">Click the dial to change setting. Click a jack to move the red lead.</p>
     <div class="probe-row">${chips}</div>
     ${verdict}
+    ${S.formulas ? formulaBox(m) : ''}
     ${warnings}
     <div class="row-btns">
       ${blown.length ? `<button class="btn primary" data-act="replace-fuse">Replace ${blown.map((f) => profile.fuses[f].label.split(' 1000')[0]).join(' and ')} fuse</button>` : ''}
       ${S.probes.red || S.probes.black ? '<button class="link" data-act="park">Remove probes</button>' : ''}
     </div>`;
+}
+
+/** A part inside a Req block whose Req isn't checked yet keeps its I and V hidden. */
+function lockedPart(id) {
+  const parts = String(id).split('/').slice(0, -1);
+  for (let k = 1; k <= parts.length; k++) if (!isSolved(blockAt(S.circuit, parts.slice(0, k)))) return true;
+  return false;
+}
+
+const Q_CLASS = { v: 'q-v', i: 'q-i', r: 'q-r', p: 'q-p' };
+function formulaBox(m) {
+  const probes = { red: probeTerm('red'), black: probeTerm('black') };
+  if (!probes.red || !probes.black) {
+    return '<p class="help fbox-empty">Place both probes to see the formula behind the reading.</p>';
+  }
+  const f = readingFormula(S.circuit, m, probes, { registry, locked: lockedPart });
+  if (!f) return '<p class="help fbox-empty">No single formula for this reading.</p>';
+  const line = (l) => l.map((x) => (typeof x === 'string' ? esc(x) : `<span class="${Q_CLASS[x.q]}">${esc(x.t).replace(/_(\w+)/, '<sub>$1</sub>')}</span>`)).join('');
+  return `<div class="fbox"><b>${esc(f.title)}</b>
+    <div class="eq">${f.lines.map((l) => `<div>${line(l)}</div>`).join('')}</div>
+    <a class="link small" href="${FORMULA_PAGE}${f.id ? `/${encodeURIComponent(f.id)}` : ''}" target="_blank" rel="noopener">${f.id ? 'This formula on the formula page' : 'All formulas'} ↗</a></div>`;
 }
 
 /* -------------------------------------------------------------- issues */
@@ -1262,6 +1290,19 @@ async function boot() {
   if (!loaded) loaded = loadState(store.get());
   const wantDemo = location.hash === '#demo';
   if (wantDemo) history.replaceState(null, '', location.pathname);
+  // #ex=divider: open an example (the study guide's "Try it on the bench" links). Asks before replacing a circuit.
+  const ex = location.hash.match(/^#ex=([\w-]+)$/);
+  if (ex) {
+    history.replaceState(null, '', location.pathname);
+    const built = example(ex[1]);
+    if (built.components.length && (!S.circuit.components.length || window.confirm('Replace the circuit on the board with the example?'))) {
+      pushUndo();
+      S.circuit = built;
+      S.probes = { red: null, black: null };
+      S.sel = null;
+      save();
+    }
+  }
 
   for (const board of [$('board'), $('subBoard')]) {
     board.addEventListener('pointerdown', onBoardDown);
@@ -1292,6 +1333,7 @@ async function boot() {
   $('undoBtn').onclick = undo;
   $('redoBtn').onclick = redo;
   $('overlayBtn').onclick = () => { S.overlay = !S.overlay; save(); render(); };
+  $('formulaBtn').onclick = () => { S.formulas = !S.formulas; save(); render(); };
   $('shareBtn').onclick = share;
   $('clearBtn').onclick = clearBoard;
   $('fitBtn').onclick = fit;

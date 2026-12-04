@@ -1,0 +1,81 @@
+{
+  "id": "dc-circuits",
+  "title": "DC Circuits & Components",
+  "name": "DC Circuits & Components",
+  "kicker": "Instrumentation, Automation & Robotics",
+  "tag": "DC",
+  "intro": "Ohm's law, dividers, bridges, Thevenin, and the parts we use in lab: pots, LEDs, fuses, capacitors and sensors. Each topic has a plain-English explanation, a worked example, practice with fresh numbers, and a circuit to try on the Circuit Bench.",
+  "formula_page": [
+    {"title": "Ohm's law and power", "items": [
+      {"id": "ohm", "section": "1", "name": "Ohm's law", "formula": "V = I × R\nI = V ÷ R\nR = V ÷ I",
+       "where": "V volts, I amps, R ohms",
+       "note": "Double the voltage across a resistor and its current doubles."},
+      {"id": "power", "section": "1", "name": "Power", "formula": "P = V × I\nP = I² × R\nP = V² ÷ R",
+       "where": "P watts",
+       "note": "Use whichever form matches the two values you know. Keep a resistor under its power rating."}
+    ]},
+    {"title": "Series and parallel", "items": [
+      {"id": "series", "section": "1", "name": "Series resistance", "formula": "R_T = R_1 + R_2 + R_3 + …",
+       "where": "R_T total resistance",
+       "note": "One path: the same current flows through every part, and the drops add up to the supply."},
+      {"id": "parallel", "section": "1", "name": "Parallel resistance", "formula": "1 ÷ R_T = 1 ÷ R_1 + 1 ÷ R_2 + …\nTwo only: R_T = (R_1 × R_2) ÷ (R_1 + R_2)",
+       "where": "R_T total resistance",
+       "note": "Same voltage across every branch. The total is less than the smallest branch."}
+    ]},
+    {"title": "Dividers", "items": [
+      {"id": "vdiv", "section": "1", "name": "Voltage divider", "formula": "V_out = V_in × R_2 ÷ (R_1 + R_2)",
+       "where": "R_1 on top, R_2 on the bottom, V_out across R_2",
+       "note": "Only true with no load on the output. A load in parallel with R_2 pulls V_out down."},
+      {"id": "idiv", "section": "1", "name": "Current divider", "formula": "I_1 = I_T × R_2 ÷ (R_1 + R_2)",
+       "where": "two branches R_1 and R_2 in parallel, I_T the total",
+       "note": "Each branch's share uses the other branch's resistance, so the smaller resistor takes more current."},
+      {"id": "bleeder", "section": "3", "name": "Loaded divider with a bleeder", "formula": "I_B = V_out ÷ R_B\nI_L = V_out ÷ R_L\nI_T = I_B + I_L",
+       "where": "R_B the bleeder (bottom) resistor, R_L the load, I_T the current through the top resistor",
+       "note": "The load sits in parallel with the bleeder, so the bottom of the divider becomes R_B ∥ R_L."}
+    ]},
+    {"title": "Bridges and Thevenin", "items": [
+      {"id": "bridge", "section": "2", "name": "Wheatstone bridge balance", "formula": "R_1 ÷ R_2 = R_3 ÷ R_4\nUnknown: R_4 = R_3 × R_2 ÷ R_1",
+       "where": "left leg R_1 over R_2, right leg R_3 over R_4, output between the two midpoints",
+       "note": "Balanced means the two midpoints sit at the same voltage, so the output reads 0 V."},
+      {"id": "bridge-out", "section": "2", "name": "Bridge output (unbalanced)", "formula": "V_out = V_s × (R_2 ÷ (R_1 + R_2) − R_4 ÷ (R_3 + R_4))",
+       "where": "V_s the bridge supply, V_out measured from the left midpoint to the right midpoint",
+       "note": "Each leg is its own voltage divider; the output is the difference between them."},
+      {"id": "thevenin", "section": "4", "name": "Thevenin equivalent", "formula": "V_th = open-circuit voltage across A–B\nR_th = resistance seen from A–B, sources shorted\nI_L = V_th ÷ (R_th + R_L)",
+       "where": "A and B the load's terminals, R_L the load",
+       "note": "Remove the load, find V_th, short the voltage sources (open any current sources), find R_th, then put the load back."}
+    ]},
+    {"title": "Parts", "items": [
+      {"id": "led", "section": "6", "name": "LED series resistor", "formula": "R = (V_s − V_f) ÷ I_f\nP_R = I_f² × R",
+       "where": "V_f the LED's forward voltage, I_f the LED current you want",
+       "note": "Pick the next standard value up, so the current ends up a little under I_f."},
+      {"id": "rc", "section": "8", "name": "RC time constant", "formula": "τ = R × C\nCharging: v_C = V_s × (1 − e^(−t ÷ τ))\nDischarging: v_C = V_0 × e^(−t ÷ τ)",
+       "where": "τ seconds, R ohms, C farads",
+       "note": "After 1 τ a charging capacitor is at 63.2 % of the supply; after 5 τ it's at 99.3 %, which counts as full."}
+    ]}
+  ],
+  "sections": [
+    {
+      "id": "1",
+      "title": "Basics",
+      "topics": "Ohm's law · power · series and parallel · voltage and current dividers",
+      "learn": {
+        "explain": [
+          "Voltage (V, in volts) is the push. Current (I, in amps) is the flow. Resistance (R, in ohms) is what limits the flow. Ohm's law ties the three together: double the voltage across a resistor and its current doubles.",
+          "Power (P, in watts) is how fast a part turns electrical energy into heat or light. Every resistor has a power rating, often ¼ W. Run it past that and it overheats.",
+          "Series parts sit on one path, so they carry the same current and their resistances add. Parallel parts connect to the same two points, so they have the same voltage, and the total resistance is less than the smallest branch.",
+          "A voltage divider is two resistors in series: the output is a fraction of the input, set by the ratio of the resistors. A current divider is two branches in parallel: the current splits, and the smaller resistor takes the bigger share."
+        ],
+        "example": {"type": "vdiv", "params": {"vin": 12, "r1": 1000, "r2": 2000}, "title": "A 12 V voltage divider"},
+        "bench": {"label": "Open this divider on the bench", "href": "/tools/circuit/bench#ex=divider"}
+      },
+      "flashcards": [
+        {"front": "Ohm's law", "back": "V = I × R"},
+        {"front": "Power, from V and I", "back": "P = V × I"},
+        {"front": "Series resistors", "back": "Same current through each; R_T = R_1 + R_2 + …"},
+        {"front": "Parallel resistors", "back": "Same voltage across each; R_T is less than the smallest branch"},
+        {"front": "Voltage divider output", "back": "V_out = V_in × R_2 ÷ (R_1 + R_2)"},
+        {"front": "Current divider", "back": "I_1 = I_T × R_2 ÷ (R_1 + R_2): the smaller resistor takes more current"}
+      ]
+    }
+  ]
+}

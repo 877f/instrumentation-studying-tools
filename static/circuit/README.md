@@ -14,7 +14,17 @@ A DC circuit builder and multimeter safety trainer that runs entirely in the bro
 4. Drag the red and black probes from the meter panel onto pins or wires. Click the dial and jacks to set the meter up.
 5. To measure current, select a wire, press **Cut wire**, and put the probes on the two cut ends.
 
-The circuit autosaves in the browser. **Share** copies a link that holds the whole circuit.
+The circuit autosaves in the browser. **Share** copies a link that holds the whole circuit. A link ending in `#ex=divider` (or another example's name) opens that example, asking first if it would replace a circuit; the study guide's "Open this … on the bench" buttons use these.
+
+**Show formulas** (top bar) adds the formula behind the reading under the meter, with this circuit's numbers, colored R blue, I green, V red:
+
+- volts across a resistor: V = I × R, plus P = V × I
+- volts across a supply: its terminal voltage, V_set − I × r_internal
+- volts between any two other points: V_red − V_black, each measured from ground
+- current through a cut wire: I = V ÷ R for a resistor in series with the meter
+- ohms: R = V ÷ I, from the meter's own test source
+
+Values come from the solve with the meter in the circuit, so they agree with the display. Nothing shows for a setup mistake (the warnings cover those) or for a part inside a Req block whose Req isn't checked yet. Each formula links to the DC Circuits study guide's formula page (`/#/study/dc-circuits/formulas/<id>`). The logic is `js/core/explain.js`, tested in `tests/circuit/explain.test.mjs`.
 
 **Req blocks** (the **Req block** tool) are for working series-parallel circuits by hand. A block sits on the board like one resistor (dashed outline, labelled `Req = ?`). Double-click it, or press **Open**, to open a window with its own small board between ports A and B; build any mix of resistors and further Req blocks in there. Close it and the block is one resistor in series again.
 
@@ -50,6 +60,7 @@ js/core/mna.js         the MNA matrix, stamp helpers, Gaussian elimination with 
 js/core/solver.js      solve(circuit, { freq }) → node voltages, part currents and power, issues
 js/core/share.js       circuit ↔ compressed URL hash
 js/core/blocks.js      Req blocks: scopes, Req, guess grading, KCL/KVL lines
+js/core/explain.js     "Show formulas": the formula behind a meter reading, with the circuit's numbers
 js/components/*.js     one file per part type
 js/components/registry.js   the list of part types
 js/meter/meter-model.js     puts the meter into the circuit as real parts and reads it
