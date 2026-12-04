@@ -26,7 +26,7 @@ DC_PROBLEMS = sys.modules["study_dc_circuits"]
 GEO = BY_ID["geometry-ch2"]
 N = 200
 # Sections planned for later phases (formula-page links to them show "coming soon" until they exist).
-PLANNED = {"7", "8", "9", "10"}
+PLANNED = {"8", "9", "10"}
 failures, passed = [], [0]
 
 
@@ -99,6 +99,11 @@ HAND = [
     ("led_r", {"vs": 5, "color": "blue", "if": 0.015}, "120 Ω", 120),                              # 1.8 V ÷ 15 mA
     ("led_i", {"vs": 12, "color": "green", "r": 470}, "20.9 mA", 9.8 / 470),                       # 9.8 V ÷ 470 Ω
     ("led_p", {"vs": 12, "color": "white", "if": 0.02}, "176 mW", 0.176),                          # 8.8 V × 20 mA
+    # Fuses
+    ("fuse_i", {"vs": 12, "r1": 24, "r2": 48}, "750 mA", 0.75),                                    # 0.5 + 0.25 A
+    ("fuse_fault", {"vs": 12, "r1": 10, "r2": 14, "rating": 1}, "1.20 A", 1.2),                    # 12 ÷ 10 once R2 shorts
+    ("fuse_size", {"vs": 12, "r1": 24, "r2": 48}, "1.00 A", 1),                                    # 1.25 × 0.75 = 0.9375 → 1 A
+    ("fuse_size", {"vs": 12, "r1": 10, "r2": 30}, "2.00 A", 2),                                    # 1.6 A × 1.25 = 2.0 → 2 A
 ]
 
 
@@ -226,6 +231,8 @@ def learn_tests():
     bench_vf = dict((k, float(v)) for k, v in _re.findall(r"(\w+): (\d\.\d)", js.split("export const VF = {")[1].split("}")[0]))
     from importlib import import_module
     check(bench_vf == DC_PROBLEMS.LED_VF, f"LED forward voltages differ: bench {bench_vf}, study {DC_PROBLEMS.LED_VF}")
+    ex7 = next(s for s in d["sections"] if s["id"] == "7")["learn"]["example"]
+    check(ex7["answer"] == "1.20 A" and "blows" in ex7["notes"][0], f"fuse worked example: {ex7['answer']} {ex7['notes']}")
     ex3 = next(s for s in d["sections"] if s["id"] == "3")["learn"]["example"]
     check(ex3["answer"] == "6.00 V", f"loaded divider worked example: {ex3['answer']} (hand: 2k || 2k = 1k → 12 × 1k ÷ 2k)")
     check(all(s.get("learn") for s in d["sections"]), "every DC section has a Learn tab")

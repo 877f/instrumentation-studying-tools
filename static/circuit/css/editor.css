@@ -370,6 +370,13 @@ select.tbtn option { color: #17191b; }
 .lcalc .field { margin-top: 6px; }
 .card .bad { color: var(--stop-ink); }
 
+/* fuse */
+.board .fuse-body { fill: var(--board); }
+.board .fuse-scorch { fill: none; stroke: var(--amber, #f2a31b); stroke-width: 1.6; }
+.board .part.just-blown .fuse-body { animation: fuseflash 1.5s ease-out; }
+@keyframes fuseflash { 0% { fill: #fff3b0; stroke: #ff9500; } 30% { fill: #ff9500; } 100% { fill: var(--board); } }
+@media (prefers-reduced-motion: reduce) { .board .part.just-blown .fuse-body { animation: none; } }
+
 /* Thevenin */
 .thsteps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
 .thsteps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; font-size: 14px; line-height: 1.45; }

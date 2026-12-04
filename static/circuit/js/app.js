@@ -20,7 +20,8 @@ import { settleTrips } from './core/trips.js';
 import { ledResistor, seriesResistorOf } from './core/ledcalc.js';
 import { buildNetlist } from './core/netlist.js';
 import { VF, COLORS } from './components/led.js';
-import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, gradeAnswer } from './views/tools.js';
+import { RATINGS as FUSE_RATINGS } from './components/fuse.js';
+import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, fusePanel, gradeAnswer } from './views/tools.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
@@ -41,6 +42,7 @@ const PALETTE = [
   { key: 'battery', label: 'Battery', type: 'vsource', params: PRESETS.battery9v, style: 'battery' },
   { key: 'pot', label: 'Pot', type: 'pot', hint: 'Place a potentiometer: drag its wiper arrow to turn it' },
   { key: 'led', label: 'LED', type: 'led', hint: 'Place an LED: the triangle (+) side is the anode' },
+  { key: 'fuse', label: 'Fuse', type: 'fuse', hint: 'Place a fuse: it blows open when the current passes its rating' },
   { key: 'switch', label: 'Switch', type: 'switch' },
   { key: 'ground', label: 'Ground', type: 'ground' },
 ];
@@ -70,6 +72,7 @@ const S = {
   thIn: null,                              // the last Thevenin input: terminals, attachments, analysis
   potSliding: false,                       // the inspector's wiper slider is being dragged (don't rebuild it)
   ledCalc: { vs: null, if: null },         // the LED panel's calculator inputs (null: from the circuit)
+  justBlown: null,                         // ids of fuses that just blew, flashed on the board for a moment
   view: { x: -60, y: -40, scale: 1 },
   pending: null,                           // wire being drawn: { from: term, to: [x,y], fresh: junction id or null }
   probeDrag: null,
@@ -311,7 +314,11 @@ function checkFuse() {
 function checkTrips() {
   const meter = { ...S.meter, probes: { red: probeTerm('red'), black: probeTerm('black') } };
   const s = settleTrips(S.circuit, (c) => measure(c, profile, meter).result, registry);
-  if (s.trips.length) toast(s.trips.map((t) => `${pretty(t.id)} ${t.verb}: ${t.reason}.`).join(' '));
+  if (!s.trips.length) return;
+  toast(s.trips.map((t) => `${pretty(t.id)} ${t.verb}: ${t.reason}.`).join(' '));
+  S.justBlown = new Set(s.trips.map((t) => t.id.split('/')[0]));
+  clearTimeout(checkTrips.timer);
+  checkTrips.timer = setTimeout(() => { S.justBlown = null; render(); }, 1600);
 }
 
 function flash() {
@@ -383,6 +390,18 @@ function example(name) {
     add('ground', 100, 300, 0);
     w('V1.p', 'R1.a', 'vh'); w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('J1.j', 'R3.a', 'hv');
     w('R2.b', 'V1.n', 'hv'); w('R3.b', 'R2.b'); w('GND1.g', 'V1.n');
+  } else if (name === 'fuse') {
+    // 12 V (3 A limit) → F1 1 A → two lamps, R1 24 Ω and R2 48 Ω: 0.5 + 0.25 = 750 mA, SAFE.
+    // S1 is a fault: close it and it shorts the load, the supply pushes 3 A, and F1 blows.
+    add('vsource', 100, 200, 0, { ...PRESETS.bench, ilimit: 3 });
+    add('fuse', 200, 120, 0, { rating: 1 });
+    add('junction', 300, 120, 0);
+    add('resistor', 300, 200, 1, { R: 24, Pmax: 10 });
+    add('resistor', 420, 200, 1, { R: 48, Pmax: 5 });
+    add('switch', 540, 200, 1, { closed: false });
+    add('ground', 100, 320, 0);
+    w('V1.p', 'F1.a', 'vh'); w('F1.b', 'J1.j'); w('J1.j', 'R1.a'); w('J1.j', 'R2.a', 'hv'); w('J1.j', 'S1.a', 'hv');
+    w('R1.b', 'V1.n', 'hv'); w('R2.b', 'R1.b'); w('S1.b', 'R2.b'); w('GND1.g', 'V1.n');
   } else if (name === 'led' || name === 'led-burn') {
     // 'led': 9 V → R1 470 Ω → a red LED: (9 − 2) ÷ 470 = 14.9 mA. 'led-burn': the same LED straight
     // across a 9 V battery, with nothing to limit the current: it burns out the moment it's connected.
@@ -616,6 +635,9 @@ function render() {
   $('board').innerHTML = `<rect class="board-bg" x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid)"/>${
     renderBoard(boardState(m, [], { display }))}${thMarkers(S.thIn)}`;
   document.body.classList.toggle('th-preview', !!S.thStep);
+  if (S.justBlown) {
+    for (const id of S.justBlown) $('board').querySelectorAll(`[data-hit="comp"][data-id="${CSS.escape(id)}"]`).forEach((g) => g.classList.add('just-blown'));
+  }
   const open = S.path.length > 0;
   $('subwin').hidden = !open;
   $('boardWrap').classList.toggle('dim', open);
@@ -797,6 +819,18 @@ function renderInspector(m) {
         ['Current through', esc(short(Math.max(0, cr.i), 'A')), 'q-i']]) : ''}
       <p class="help small">Polarity: the anode (+, the triangle’s flat side) goes toward the supply’s +, the cathode (the bar) toward −.
         Press R twice to turn it around.</p>`;
+  } else if (c.type === 'fuse') {
+    const ex = cr && cr.extra;
+    body = `<label class="field"><span>Rating</span><select data-param-select="rating">${FUSE_RATINGS.map((a) => `<option value="${a}" ${
+      a === p.rating ? 'selected' : ''}>${esc(short(a, 'A'))}</option>`).join('')}${FUSE_RATINGS.includes(p.rating) ? ''
+      : `<option value="${p.rating}" selected>${esc(short(p.rating, 'A'))}</option>`}</select></label>
+      ${p.blown ? `<div class="verdict stop"><span class="lamp stop strike"></span><div><b>BLOWN</b><p>Open circuit. Fix the fault first, or the new
+        fuse blows too.</p></div></div><div class="row-btns"><button class="btn primary" data-act="fuse-replace" data-id="${esc(pre() + c.id)}">Replace fuse</button></div>` : ''}
+      ${locked ? RESULT_LOCKED : ''}
+      ${ex && !p.blown ? liveRows([['Current through', `${esc(short(Math.abs(cr.i), 'A'))} <small>(${Math.round(ex.fraction * 100)}% of rating)</small>`, 'q-i'],
+        ['Voltage across', esc(short(Math.abs(cr.v), 'V')), 'q-v']]) : ''}
+      <p class="help small">A fuse is a thin wire (about ${esc(short(0.1 / p.rating, 'Ω'))} here) that melts open when the current passes its rating,
+        protecting the wiring after it. To check one with a meter: about 0 V across a good fuse, the full voltage across a blown one.</p>`;
   } else if (c.type === 'switch') {
     body = `<div class="row-btns"><button class="btn primary" data-act="toggle">${p.closed ? 'Open the switch' : 'Close the switch'}</button></div>
       <p class="help">It's ${p.closed ? 'closed (conducting)' : 'open (no connection)'}. Double-click it on the board to flip it.</p>
@@ -1056,6 +1090,13 @@ function thMarkers(inp) {
   }).join('');
 }
 
+function fuseInput(m) {
+  if (!m.base.ok) return null;
+  return Object.values(m.base.components).filter((r) => r.type === 'fuse')
+    .map((r) => ({ id: r.id, rating: findGlobal(S.circuit, r.id)?.item.params.rating, I: r.i, blown: r.extra.blown, verdict: r.extra.verdict }))
+    .filter((f) => f.rating > 0);
+}
+
 /** The LED panel's numbers: the selected LED (or the first), its state, and the calculator. */
 function ledInput(m) {
   const net = buildNetlist(S.circuit, registry);
@@ -1081,6 +1122,7 @@ function renderTools(m) {
   const html = [
     dividerPanel(ctx, analyzeDivider(S.circuit, m.base, { registry })),
     ledPanel(ctx, ledInput(m)),
+    fusePanel(ctx, fuseInput(m)),
     potPanel(ctx, potUse(S.circuit, m.base, S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null, { registry })),
     bridgePanel(ctx, analyzeBridge(S.circuit, m.base, { registry }), S.bridgeUnknown),
     S.thOpen && S.thIn ? theveninPanel(ctx, S.thIn, S.thStep) : hasSource ? theveninClosed() : '',
@@ -1469,6 +1511,13 @@ function act(name, el) {
     case 'guess-check':
       checkGuess(el.dataset.key);
       return;
+    case 'fuse-replace': {
+      const f = findGlobal(S.circuit, el.dataset.id);
+      if (!f || f.item.type !== 'fuse') return;
+      commit(() => { delete f.item.params.blown; });
+      if (!f.item.params.blown) toast(`New fuse in ${el.dataset.id}.`);
+      return;
+    }
     case 'led-replace':
       if (item && item.type === 'led') {
         commit(() => { delete item.params.burned; });

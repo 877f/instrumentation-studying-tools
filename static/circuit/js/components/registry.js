@@ -34,6 +34,7 @@ import junction from './junction.js';
 import reqblock from './reqblock.js';
 import pot from './pot.js';
 import led from './led.js';
+import fuse from './fuse.js';
 
 export function createRegistry(defs = []) {
   const map = new Map();
@@ -63,4 +64,5 @@ export const registry = createRegistry([
   reqblock,
   pot,
   led,
+  fuse,
 ]);

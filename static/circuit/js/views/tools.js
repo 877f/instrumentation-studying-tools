@@ -362,3 +362,30 @@ export function ledPanel(ctx, a) {
   }
   return h;
 }
+
+/* ------------------------------------------------------------------ fuses */
+
+const PCT = (x) => `${Math.round(x * 100)} %`;
+
+/** fuses: [{ id, rating, I, blown, verdict }] */
+export function fusePanel(ctx, fuses) {
+  if (!fuses || !fuses.length) return '';
+  let h = '<div class="card-head"><span class="label">Fuses</span></div>';
+  for (const f of fuses) {
+    const head = `<b>${esc(show(f.id))}</b> <span class="q-i">${esc(f3(f.rating, 'A'))}</span> rating`;
+    if (f.blown) {
+      h += `<div class="verdict stop"><span class="lamp stop strike"></span><div><b>${head}: BLOWN</b>
+        <p>It's open, so nothing after it gets power. Fix the fault, then replace it.</p>
+        <div class="row-btns"><button class="btn primary" data-act="fuse-replace" data-id="${esc(f.id)}">Replace ${esc(show(f.id))}</button></div></div></div>`;
+      continue;
+    }
+    const row = answerRow(ctx, `fuse-i-${f.id}`, `Current through ${esc(show(f.id))}`, Math.abs(f.I), 'A',
+      'All the current to everything after the fuse goes through it. Add up the branch currents.');
+    h += row.html;
+    if (row.open) {
+      h += `<div class="verdict ${f.verdict.tone}"><span class="lamp ${f.verdict.tone}"></span><div><b>${esc(f.verdict.label)}</b>
+        <p>${head}: carrying ${PCT(Math.abs(f.I) / f.rating)} of it.${f.verdict.tier === 'near' ? ' A little more and it blows.' : ''}</p></div></div>`;
+    }
+  }
+  return h;
+}

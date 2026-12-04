@@ -61,6 +61,13 @@ export const SHAPES = {
         + (burned ? '<path class="ink burnt" d="M-15 -15L15 15M-15 15L15 -15"/>' : '');
     },
   },
+  fuse: {
+    // a glass cartridge with the fuse wire through it; blown, the wire is broken and scorched
+    pins: { a: [-40, 0], b: [40, 0] }, axis: 'x', hit: [-24, -14, 48, 28],
+    draw: (c) => '<path class="ink" d="M-40 0H-20M20 0H40"/><rect class="ink fuse-body" x="-20" y="-9" width="40" height="18" rx="4"/>'
+      + (c.params.blown ? '<path class="ink thin" d="M-20 0H-7M7 0H20"/><path class="fuse-scorch" d="M-7 -5l4 5-4 5M7 -5l-4 5 4 5"/>'
+        : '<path class="ink thin" d="M-20 0H20"/>'),
+  },
   ground: {
     pins: { g: [0, -20] }, axis: 'y', hit: [-16, -10, 32, 24],
     draw: () => '<path class="ink" d="M0 -20V0M-14 0H14M-9 5H9M-4 10H4"/>',

@@ -12,6 +12,7 @@ Sections are numbered in the order the topics were added to the site:
   4  Thevenin's theorem: V_th, R_th and the load current for a divider-plus-series-resistor circuit
   5  Potentiometers: the wiper voltage as a divider, the current as a rheostat, a rheostat's range
   6  LEDs: the series resistor, the current with a given resistor, the resistor's power
+  7  Fuses: the current through a fuse, the fault current when part of the load shorts, fuse sizing
 """
 import math
 
@@ -771,6 +772,82 @@ def led_if_valid(p):
     return led_valid(p, "if") and num(p, "if", 1e-4, 0.1) > 0
 
 
+# ====================================================================== 7. Fuses
+
+FUSE_STD = (0.1, 0.125, 0.25, 0.375, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 15, 20)
+LAMP_R = (6, 8, 10, 12, 15, 16, 18, 20, 24, 30, 36, 40, 48, 60, 72, 96, 120)
+
+
+def fuse_gen(rng):
+    while True:
+        p = {"vs": rng.choice((6, 12, 24, 48)), "r1": rng.choice(LAMP_R), "r2": rng.choice(LAMP_R)}
+        if 0.05 <= fuse_numbers(p)["par"] <= 12:
+            return p
+
+
+def fuse_numbers(p):
+    i1, i2 = p["vs"] / p["r1"], p["vs"] / p["r2"]
+    return {"i1": i1, "i2": i2, "par": i1 + i2, "ser": p["vs"] / (p["r1"] + p["r2"])}
+
+
+def fuse_valid(p, *more):
+    keys(p, "vs", "r1", "r2", *more)
+    num(p, "vs", 0.1, 1000), num(p, "r1", 0.1, 1e6), num(p, "r2", 0.1, 1e6)
+    return True
+
+
+def fusei_view(p):
+    return {"text": f"A {V(p['vs'])} supply feeds two loads in parallel, {R(p['r1'])} and {R(p['r2'])}, through one fuse. "
+                    "How much current goes through the fuse?",
+            "hint": "Everything after the fuse draws its current through the fuse. Find each branch's current and add them."}
+
+
+def fusei_solve(p):
+    n = fuse_numbers(p)
+    return Solution(Elec(n["par"], "current", slips=[(n["ser"], "That treats the loads as series. They're in parallel: each gets the full voltage.")]),
+                    [f"Load 1: I_1 = V ÷ R_1 = {V(p['vs'])} ÷ {R(p['r1'])} = {mid(n['i1'], 'A')}",
+                     f"Load 2: I_2 = V ÷ R_2 = {V(p['vs'])} ÷ {R(p['r2'])} = {mid(n['i2'], 'A')}",
+                     f"Through the fuse: I = I_1 + I_2 = {mid(n['i1'], 'A')} + {mid(n['i2'], 'A')}",
+                     f"I = {eng3(n['par'], 'A')}"])
+
+
+def fusef_view(p):
+    return {"text": f"A {V(p['vs'])} circuit has two resistors in series, {R(p['r1'])} and {R(p['r2'])}, protected by a "
+                    f"{A(p['rating'])} fuse. The {R(p['r2'])} resistor fails shorted. What current tries to flow now?",
+            "hint": "A shorted part acts like a wire. What's left to limit the current?"}
+
+
+def fusef_solve(p):
+    n = fuse_numbers(p)
+    i = p["vs"] / p["r1"]
+    blows = i > p["rating"]
+    return Solution(Elec(i, "current", slips=[(n["ser"], "That's the normal current, before the fault. With the short, only one "
+                                                          "resistor is left.")]),
+                    [f"Before the fault: I = V ÷ (R_1 + R_2) = {V(p['vs'])} ÷ {R(p['r1'] + p['r2'])} = {mid(n['ser'], 'A')}",
+                     f"Shorted, R_2 is a wire: I = V ÷ R_1 = {V(p['vs'])} ÷ {R(p['r1'])}",
+                     f"I = {eng3(i, 'A')}"],
+                    [f"{'That is over' if blows else 'That is still under'} the {A(p['rating'])} rating, so the fuse "
+                     f"{'blows and opens the circuit' if blows else 'holds'}."])
+
+
+def fuses_view(p):
+    return {"text": f"A {V(p['vs'])} circuit draws its normal current through two parallel loads, {R(p['r1'])} and {R(p['r2'])}. "
+                    "Using the common rule of sizing a fuse at 125 % of the normal current, what is the smallest standard fuse "
+                    "rating you'd pick? Standard ratings: " + ", ".join(eng(x, "A") for x in FUSE_STD) + ".",
+            "hint": "Find the normal current, add a quarter of it, then go up to the next standard rating."}
+
+
+def fuses_solve(p):
+    n = fuse_numbers(p)
+    need = 1.25 * n["par"]
+    pick = next((x for x in FUSE_STD if x >= need - 1e-12), FUSE_STD[-1])
+    return Solution(Elec(pick, "current", slips=[(need, "That's 125 % exactly. A fuse comes in standard ratings: go up to the next one.")]),
+                    [f"Normal current: I = V ÷ R_1 + V ÷ R_2 = {mid(n['i1'], 'A')} + {mid(n['i2'], 'A')} = {mid(n['par'], 'A')}",
+                     f"125 %: 1.25 × {mid(n['par'], 'A')} = {mid(need, 'A')}",
+                     f"Next standard rating up: {eng3(pick, 'A')}"],
+                    ["Too small and it blows in normal use; too big and it won't protect the wiring."])
+
+
 TYPES = [
     Type("ohm", "1", "Ohm's law: find I, R or V", ohm_gen, ohm_valid, ohm_view, ohm_solve),
     Type("power", "1", "Power from two of V, I and R", power_gen, power_valid, power_view, power_solve),
@@ -800,4 +877,16 @@ TYPES = [
          ledi_view, ledi_solve),
     Type("led_p", "6", "LED: the resistor's power", lambda rng: led_gen(rng, **{"if": rng.choice(LED_MA) / 1000}), led_if_valid,
          ledp_view, ledp_solve),
+    Type("fuse_i", "7", "Fuse: the current through it", fuse_gen, fuse_valid, fusei_view, fusei_solve),
+    Type("fuse_fault", "7", "Fuse: the current when a part shorts",
+         lambda rng: {**fuse_gen(rng), "rating": rng.choice((0.5, 1, 2, 3, 5))},
+         lambda p: fuse_valid(p, "rating") and num(p, "rating", 0.01, 100) > 0, fusef_view, fusef_solve),
+    Type("fuse_size", "7", "Fuse: picking the rating", lambda rng: fuse_gen_size(rng), fuse_valid, fuses_view, fuses_solve),
 ]
+
+
+def fuse_gen_size(rng):
+    while True:                       # a normal current a standard fuse can cover (125 % at most 20 A)
+        p = fuse_gen(rng)
+        if 1.25 * fuse_numbers(p)["par"] <= FUSE_STD[-1]:
+            return p

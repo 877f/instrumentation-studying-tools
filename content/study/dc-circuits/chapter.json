@@ -54,6 +54,12 @@
       {"id": "pot-imax", "section": "5", "name": "Safe current in a pot's track", "formula": "I_max = √(P ÷ R)",
        "note": "Holds anywhere along the track, so a rheostat turned near one end can't carry more."}
     ]},
+    {"title": "Fuses", "items": [
+      {"id": "fuse", "section": "7", "name": "Current through a fuse", "formula": "I_fuse = I_1 + I_2 + …",
+       "where": "every branch after the fuse", "note": "It blows when I_fuse is more than its rating, and then everything after it is dead."},
+      {"id": "fuse-size", "section": "7", "name": "Sizing a fuse", "formula": "rating ≥ 1.25 × I_normal\nthen the next standard rating up",
+       "note": "A common rule. Too small blows in normal use; too big doesn't protect the wiring."}
+    ]},
     {"title": "Parts", "items": [
       {"id": "led", "section": "6", "name": "LED series resistor", "formula": "R = (V_s − V_f) ÷ I_f\nP_R = I_f² × R",
        "where": "V_f the LED's forward voltage, I_f the LED current you want",
@@ -197,6 +203,28 @@
         {"front": "LED series resistor", "back": "R = (V_s − V_f) ÷ I_f, then the next standard value up"},
         {"front": "Typical LED current", "back": "About 20 mA rated, around 30 mA absolute maximum"},
         {"front": "An LED with no series resistor", "back": "Nothing limits the current: it burns out"}
+      ]
+    },
+    {
+      "id": "7",
+      "title": "Fuses",
+      "topics": "What a fuse does · current rating · faults and short circuits · checking a fuse with a meter · sizing",
+      "learn": {
+        "explain": [
+          "A fuse is a thin strip of wire in a holder, wired in series at the start of a circuit. All the current to everything after it flows through it. Normally it's just a tiny resistance, a fraction of an ohm.",
+          "If the current goes past the fuse's rating, the wire heats up and melts open. The circuit is broken, nothing after the fuse gets power, and the wiring is protected from overheating. A blown fuse has to be replaced, and only after you've found what caused it.",
+          "The usual cause is a fault: a shorted part or a wire touching ground. A short removes resistance from the circuit, so the current jumps. Work out the current with the shorted part replaced by a wire and compare it with the rating.",
+          "To check a fuse in a powered circuit, measure the voltage across it. A good fuse reads about 0 V. A blown one reads the full supply voltage, because it's now an open in series. With the power off, a good fuse reads close to 0 Ω and a blown one reads OL. This is the same idea as the fuses inside your Fluke 87V, which protect its current jacks."
+        ],
+        "example": {"type": "fuse_fault", "params": {"vs": 12, "r1": 10, "r2": 14, "rating": 1}, "title": "R2 shorts in a 12 V circuit"},
+        "bench": {"label": "Open the fuse circuit on the bench", "href": "/tools/circuit/bench#ex=fuse"}
+      },
+      "flashcards": [
+        {"front": "What a fuse does", "back": "Melts open when the current passes its rating, cutting power to everything after it"},
+        {"front": "Where a fuse goes", "back": "In series, at the start of the circuit it protects"},
+        {"front": "Voltage across a good fuse", "back": "About 0 V"},
+        {"front": "Voltage across a blown fuse", "back": "The full supply voltage: it's an open in series"},
+        {"front": "Sizing a fuse", "back": "At least 1.25 × the normal current, then the next standard rating up"}
       ]
     }
   ]

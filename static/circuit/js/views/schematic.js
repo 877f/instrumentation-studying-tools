@@ -22,6 +22,7 @@ export function valueLabel(c) {
     case 'switch': return p.closed ? 'closed' : 'open';
     case 'pot': return `${short(p.R, 'Ω')} · ${Math.round((p.pos ?? 0.5) * 100)}%`;
     case 'led': return p.burned ? 'burned out' : `${p.color} · ${short(p.Vf, 'V')}`;
+    case 'fuse': return `${short(p.rating, 'A')}${p.blown ? ' · blown' : ''}`;
     default: return '';
   }
 }
