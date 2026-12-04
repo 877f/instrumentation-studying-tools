@@ -10,6 +10,7 @@ A DC circuit builder and multimeter safety trainer that runs entirely in the bro
 
 1. Pick a part on the left, then click the board to place it. Press R to rotate before or after placing.
 2. Drag from one pin to another to wire them. Dropping a wire on another wire tees into it; clicking empty board adds a corner.
+   Dropping a part onto a wire joins it: with both pins on the wire it's spliced in series (the wire between its pins goes away), with one pin it's teed in, and a pin dropped on another pin is linked to it. Only pins with no wire of their own are joined, so moving a wired part never adds connections. Circuit check flags a part that only looks connected, with a **Connect it** button (`js/core/splice.js`, tests in `tests/circuit/splice.test.mjs`).
 3. Click a part to set its value. Type `4.7k`, `4k7`, `220` or `1M`, or pick a standard E12/E24 value.
 4. Drag the red and black probes from the meter panel onto pins or wires. Click the dial and jacks to set the meter up.
 5. To measure current, select a wire, press **Cut wire**, and put the probes on the two cut ends.

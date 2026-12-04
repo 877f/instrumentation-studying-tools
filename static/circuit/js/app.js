@@ -25,6 +25,7 @@ import { analyzeRC } from './core/rc.js';
 import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, fusePanel, rcPanel, transducerPanel,
   colorCodePanel, colorCodeClosed, gradeAnswer } from './views/tools.js';
 import { encode as ccEncode } from './core/colorcode.js';
+import { touches, joinPart } from './core/splice.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
@@ -177,8 +178,18 @@ function pruneJunctions(keep = null) {
   c.components = c.components.filter((x) => x.type !== 'junction' || x.port || x.id === keep || used.has(`${x.id}.j`));
 }
 
+/** Say what joinPart did, if anything. */
+function joinToast(id, done) {
+  if (!done || !done.length) return;
+  const kinds = done.map((d) => d.kind);
+  toast(kinds.includes('splice') ? `${pretty(id)} is spliced into the wire, in series.`
+    : kinds.includes('tee') ? `${pretty(id)} is connected to the wire under it.`
+      : `${pretty(id)} is connected to ${pretty(done[0].to.split('.')[0])}.`);
+}
+
 function placePart(key, at) {
   const p = PALETTE.find((x) => x.key === key);
+  let joined = null, newId = null;
   commit((c) => {
     // Resistors and blocks get names unique across every level, so "R2" means one part.
     const named = TWO_PIN.has(p.type) ? { id: nextTreeId(S.circuit, registry.get(p.type).prefix) } : {};
@@ -186,7 +197,11 @@ function placePart(key, at) {
       { layout: { x: snap(at[0]), y: snap(at[1]), rot: S.ghostRot }, ...(p.style ? { style: p.style } : {}), ...named,
         ...(p.type === 'reqblock' ? { inner: emptyInner() } : {}) });
     S.sel = { kind: 'comp', id };
+    // dropped onto a wire (or a pin): join it, instead of leaving it lying on top unconnected
+    joined = joinPart(c, id);
+    newId = id;
   });
+  joinToast(newId, joined);
 }
 
 /** Wire end at a board point: an existing pin, a new junction teed into a wire, or a new corner junction. */
@@ -1260,10 +1275,15 @@ function renderIssues(m) {
   if (!S.circuit.components.length) { el.innerHTML = ''; el.hidden = true; return; }
   el.hidden = false;
   const lvl = (l) => (l === 'error' ? 'stop' : l === 'warning' ? 'amber' : 'go');
-  el.innerHTML = `<div class="card-head"><span class="label">Circuit check</span></div>
+  // Parts that look connected but aren't: a free pin lying on a wire or on another pin.
+  const loose = cur().components.filter((c) => c.type !== 'junction' && touches(cur(), c.id).length);
+  const looks = loose.map((c) => `<div class="issue warning"><span class="lamp amber"></span><span>${esc(pretty(pre() + c.id))} looks connected but
+    isn't: ${touches(cur(), c.id).length > 1 ? 'its pins sit' : 'a pin sits'} on top of a wire or another pin without joining it, so no current
+    can flow there. <button class="link" data-act="join" data-id="${esc(c.id)}">Connect it</button></span></div>`).join('');
+  el.innerHTML = `<div class="card-head"><span class="label">Circuit check</span></div>${looks}
     ${list.length ? list.map((i) => `<button class="issue ${i.level}" data-ids="${esc((i.ids || []).join(','))}">
       <span class="lamp ${lvl(i.level)}"></span><span>${esc(i.message.replace(/\b((?:Req\d+\/)+)/g, (x) => x.replace(/\//g, ' › ')))}</span></button>`).join('')
-    : '<p class="ok"><span class="lamp go"></span> No problems found.</p>'}`;
+    : looks ? '' : '<p class="ok"><span class="lamp go"></span> No problems found.</p>'}`;
 }
 
 /* -------------------------------------------------------------- tooltip */
@@ -1425,7 +1445,12 @@ function onBoardDown(e) {
         c.layout.y = snap(orig.y + q[1] - p[1]);
         render();
       },
-      up() { if (moved) afterChange(); },
+      up() {
+        if (!moved) return;
+        const joined = joinPart(cur(), c.id);         // dropped onto a wire: join it
+        afterChange();
+        joinToast(c.id, joined);
+      },
     });
     return;
   }
@@ -1536,8 +1561,18 @@ function act(name, el) {
       if (!item) return;
       if (S.sel.kind === 'wire') return act('flip');
       if (item.type === 'junction') return;
-      commit(() => { item.layout.rot = ((item.layout.rot || 0) + 1) % 4; });
+      {
+        let joined = null;
+        commit((c) => { item.layout.rot = ((item.layout.rot || 0) + 1) % 4; joined = joinPart(c, item.id); });
+        joinToast(item.id, joined);
+      }
       return;
+    case 'join': {
+      let joined = null;
+      commit((c) => { joined = joinPart(c, el.dataset.id); });
+      joinToast(el.dataset.id, joined);
+      return;
+    }
     case 'flip':
       if (S.sel && S.sel.kind === 'wire') commit(() => { item.layout = { ...(item.layout || {}), bend: (item.layout && item.layout.bend) === 'vh' ? 'hv' : 'vh' }; });
       return;
