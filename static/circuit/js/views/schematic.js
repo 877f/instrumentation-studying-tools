@@ -279,12 +279,16 @@ function partSVG(c, { sel, hl, info, vals, oneLine }) {
   const [hx, hy, hw, hh] = s.hit;
   const lab = labelSpots(c);
   const showLabels = c.type !== 'ground' && c.type !== 'junction';
-  const cls = ['part', `t-${c.type}`, sel ? 'sel' : '', hl ? 'hl' : '', c.style ? `s-${c.style}` : ''].join(' ');
-  const val = c.type === 'reqblock' ? blockLabel(info) : { text: valueLabel(c), cls: c.type === 'resistor' ? 'r' : '' };
+  // thGhost / thShort: the Thevenin preview's display-only flags (a removed load, a source zeroed to a short or an open)
+  const cls = ['part', `t-${c.type}`, sel ? 'sel' : '', hl ? 'hl' : '', c.style ? `s-${c.style}` : '',
+    c.thGhost ? 'th-ghost' : '', c.thShort ? 'th-short' : ''].join(' ');
+  const val = c.type === 'reqblock' ? blockLabel(info)
+    : c.thShort ? { text: 'shorted', cls: '' } : c.thGhost && c.type !== 'resistor' ? { text: 'open', cls: '' }
+      : { text: valueLabel(c), cls: c.type === 'resistor' ? 'r' : '' };
   return `<g class="${cls}" data-hit="comp" data-id="${esc(c.id)}">
     <g transform="translate(${x} ${y}) rotate(${rot * 90})">
       <rect class="part-hit" x="${hx - 4}" y="${hy - 4}" width="${hw + 8}" height="${hh + 8}" rx="6"/>
-      ${s.draw(c)}
+      ${c.thShort ? '<path class="ink" d="M0 -40V40"/>' : s.draw(c)}
     </g>
     ${VALUED.has(c.type) ? valuedLabels(c, val, vals, oneLine) : showLabels ? `<text class="pname" x="${lab.name[0]}" y="${lab.name[1]}" text-anchor="${lab.name[2]}">${esc(c.id)}</text>
     <text class="pval ${val.cls}" x="${lab.value[0]}" y="${lab.value[1]}" text-anchor="${lab.value[2]}">${esc(val.text)}</text>` : ''}

@@ -25,7 +25,7 @@ DC = BY_ID["dc-circuits"]
 GEO = BY_ID["geometry-ch2"]
 N = 200
 # Sections planned for later phases (formula-page links to them show "coming soon" until they exist).
-PLANNED = {"4", "5", "6", "7", "8", "9", "10"}
+PLANNED = {"5", "6", "7", "8", "9", "10"}
 failures, passed = [], [0]
 
 
@@ -80,6 +80,13 @@ HAND = [
     ("loaded_i", {"vs": 12, "r1": 1000, "rb": 2000, "rl": 2000, "ask": "it"}, "6.00 mA", 0.006),  # 3 + 3 mA
     ("loaded_i", {"vs": 12, "r1": 1000, "rb": 2000, "rl": 6000, "ask": "il"}, "1.20 mA", 0.0012), # 2k || 6k = 1.5k → 7.2 V ÷ 6k
     ("loaded_drop", {"vs": 12, "r1": 1000, "rb": 2000, "rl": 2000}, "2.00 V", 2),                 # 8 V − 6 V
+    # Thevenin: 24 V, R1 4k, R2 12k, R3 1k, load 2k → V_th 18 V, R_th 4k || 12k + 1k = 4 kΩ, I_L 3 mA
+    ("thev_v", {"vs": 24, "r1": 4000, "r2": 12000, "r3": 1000, "rl": 2000}, "18.0 V", 18),
+    ("thev_r", {"vs": 24, "r1": 4000, "r2": 12000, "r3": 1000, "rl": 2000}, "4.00 kΩ", 4000),
+    ("thev_il", {"vs": 24, "r1": 4000, "r2": 12000, "r3": 1000, "rl": 2000}, "3.00 mA", 0.003),
+    ("thev_v", {"vs": 12, "r1": 1000, "r2": 1000, "r3": 470, "rl": 1000}, "6.00 V", 6),
+    ("thev_r", {"vs": 12, "r1": 1000, "r2": 1000, "r3": 470, "rl": 1000}, "970 Ω", 970),            # 500 + 470
+    ("thev_il", {"vs": 12, "r1": 1000, "r2": 1000, "r3": 470, "rl": 1000}, "3.05 mA", 6 / 1970),    # 6 ÷ 1970 Ω
 ]
 
 
@@ -195,6 +202,8 @@ def learn_tests():
     check(ex["steps"][-1] == "V_out = 8.00 V", f"worked example's last step {ex['steps'][-1]!r}")
     ex2 = next(s for s in d["sections"] if s["id"] == "2")["learn"]["example"]
     check(ex2["answer"] == "-455 mV", f"bridge worked example: {ex2['answer']} (hand: 10 × (1/2 − 1.2/2.2) = −0.4545 V)")
+    ex4 = next(s for s in d["sections"] if s["id"] == "4")["learn"]["example"]
+    check(ex4["answer"] == "3.00 mA", f"Thevenin worked example: {ex4['answer']} (hand: 18 V ÷ (4k + 2k))")
     ex3 = next(s for s in d["sections"] if s["id"] == "3")["learn"]["example"]
     check(ex3["answer"] == "6.00 V", f"loaded divider worked example: {ex3['answer']} (hand: 2k || 2k = 1k → 12 × 1k ÷ 2k)")
     check(all(s.get("learn") for s in d["sections"]), "every DC section has a Learn tab")

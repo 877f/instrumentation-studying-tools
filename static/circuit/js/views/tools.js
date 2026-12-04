@@ -54,7 +54,7 @@ export function answerRow(ctx, name, label, value, unit, hint) {
     return { open: true, html: `<div class="arow">${lab}<b class="aval ${Q[unit] || ''}">${esc(f3(value, unit))}</b>${tag}</div>` };
   }
   return { open: false, html: `<div class="arow guess">${lab}<b class="aval q">?</b>
-    <div class="ains"><input class="gin" data-guess-key="${esc(key)}" value="${esc(ctx.drafts[key] || '')}" placeholder="Your answer (${esc(unit)})"
+    <div class="ains"><input class="gin" data-guess-key="${esc(key)}" value="${esc(ctx.drafts[key] || '')}" placeholder="Answer in ${esc(unit)}"
       autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="${esc(label.replace(/<[^>]+>/g, ''))}">
       <button class="btn primary" data-act="guess-check" data-key="${esc(key)}">Check</button>
       <button class="link" data-act="guess-show" data-key="${esc(key)}">Show me</button></div>
@@ -179,4 +179,108 @@ export function dividerPanel(ctx, a) {
       <p class="help small">The smaller the load resistance, the more it pulls the output down. Change ${id(a.load)} to try your own.</p>`;
   }
   return h;
+}
+
+/* ------------------------------------------------------------------ Thevenin */
+
+/** The Thevenin equivalent drawn small: V_th, R_th, terminals A and B, and the load if there is one. */
+function equivSVG(th) {
+  const vt = esc(f3(th.Vth, 'V')), rt = esc(Number.isFinite(th.Rth) ? f3(th.Rth, 'Ω') : '∞');
+  const zig = (x0, y) => `M${x0} ${y}l5 -8 10 16 10 -16 10 16 10 -16 10 16 5 -8`;
+  const vzig = (x, y0) => `M${x} ${y0}l-8 5 16 10 -16 10 16 10 -16 10 16 10 -8 5`;
+  const load = th.load;
+  return `<svg class="equiv" viewBox="0 0 330 150" role="img" aria-label="Thevenin equivalent: ${vt} in series with ${rt}${load ? `, driving ${esc(load.id)}` : ''}">
+    <path class="ln" d="M90 57V25H140"/><path class="ln" d="${zig(140, 25)}"/><path class="ln" d="M200 25H250M90 93V125H250"/>
+    <circle class="ln" cx="90" cy="75" r="18"/><path class="ln thin" d="M90 64v8M86 68h8M86 83h8"/>
+    <circle class="term" cx="250" cy="25" r="5"/><circle class="term" cx="250" cy="125" r="5"/>
+    <text class="tl" x="250" y="12" text-anchor="middle">A</text><text class="tl" x="250" y="145" text-anchor="middle">B</text>
+    <text class="vt" x="64" y="72" text-anchor="end">V<tspan class="sub" dy="3">th</tspan></text>
+    <text class="vv" x="64" y="92" text-anchor="end">${vt}</text>
+    <text class="rt" x="170" y="12" text-anchor="middle">R<tspan class="sub" dy="3">th</tspan><tspan dy="-3" dx="4">${rt}</tspan></text>
+    ${load ? `<path class="ln" d="M255 25H300V45M300 105V125H255"/><path class="ln" d="${vzig(300, 45)}"/>
+      <text class="rt" x="288" y="70" text-anchor="end">R<tspan class="sub" dy="3">L</tspan></text>
+      <text class="rv" x="288" y="88" text-anchor="end">${esc(f3(load.R, 'Ω'))}</text>` : ''}
+  </svg>`;
+}
+
+/**
+ * input: { can: { load, probes }, mode: 'load'|'probes'|null, th, aName, bName }.
+ * step: the step shown on the board (1–5) or null.
+ */
+export function theveninPanel(ctx, input, step) {
+  const { can, mode, th } = input;
+  let h = `<div class="card-head"><span class="label">Thevenin equivalent</span>
+    <button class="close" data-act="th-close" aria-label="Close Thevenin" title="Close">×</button></div>`;
+  const opts = [['load', can.load ? `Across the load (${esc(show(input.loadId))})` : 'Across the load (mark one first)'],
+    ['probes', can.probes ? 'Between the probes (red is A)' : 'Between the probes (place both first)']];
+  h += `<label class="field inline"><span>Terminals</span><select data-th-terms aria-label="Thevenin terminals">${opts.map(([v, l]) =>
+    `<option value="${v}" ${mode === v ? 'selected' : ''} ${can[v] ? '' : 'disabled'}>${l}</option>`).join('')}</select></label>`;
+  if (!mode) {
+    return `${h}<p class="help">Pick the two points to look into. Tick <b>This is the load</b> on a resistor (its two ends become A and B),
+      or put both meter probes on the two points you want (red is A, black is B).</p>`;
+  }
+  if (th.error) return `${h}<div class="verdict amber"><span class="lamp amber"></span><div><b>Can’t find it here</b><p>${esc(th.error)}</p></div></div>`;
+  const F = ctx.formulas;
+  const btn = (n) => `<button class="stepbtn ${step === n ? 'on' : ''}" data-act="th-step" data-step="${n}" aria-pressed="${step === n}"
+    title="Show this step on the board">${n}</button>`;
+  h += `<p class="help small">A is ${esc(input.aName)}, B is ${esc(input.bName)}. Tap a step number to see it on the board.</p><ol class="thsteps">`;
+
+  h += `<li>${btn(1)}<div><b>Remove the load.</b> ${th.load ? `${esc(show(th.load.id))} comes out, leaving A and B open.`
+    : 'No part marked as the load sits across A–B, so nothing comes out.'}</div></li>`;
+
+  const vth = answerRow(ctx, 'th-vth', 'V<sub>th</sub>', th.Vth, 'V',
+    'With the load gone, nothing draws current at A–B. Work out the voltage at A and at B from ground, then subtract.');
+  h += `<li>${btn(2)}<div><b>Find the open-circuit voltage.</b> With A and B open, the voltage from A to B is V<sub>th</sub>.${vth.html}
+    ${vth.open && F ? eqHTML([[{ q: 'v', t: 'V_th' }, ' = ', { q: 'v', t: 'V_A' }, ' − ', { q: 'v', t: 'V_B' }, ' = ', tv('v', th.VA, 'V'), ' − ',
+    tv('v', th.VB, 'V'), ' = ', tv('v', th.Vth, 'V')]]) : ''}</div></li>`;
+
+  const zs = th.zeroed.map((z) => `${esc(show(z.id))} → ${z.how === 'short' ? `a short${z.r ? ` (its ${esc(f3(z.r, 'Ω'))} internal resistance stays)` : ''}`
+    : 'an open'}`).join('; ');
+  h += `<li>${btn(3)}<div><b>Short the sources.</b> Every voltage source becomes a short, every current source an open: ${zs}.</div></li>`;
+
+  let rth = { open: true, html: `<div class="arow"><span class="alabel">R<sub>th</sub></span><b class="aval q-r">∞ (open)</b></div>` };
+  if (Number.isFinite(th.Rth)) {
+    rth = answerRow(ctx, 'th-rth', 'R<sub>th</sub>', th.Rth, 'Ω',
+      'With the sources shorted, see how the resistors connect between A and B: series, parallel, or a mix. Combine them.');
+  }
+  h += `<li>${btn(4)}<div><b>Find the resistance.</b> Looking into A–B with the sources shorted, the resistance is R<sub>th</sub>.${rth.html}
+    ${rth.open && F && Number.isFinite(th.Rth) ? eqHTML([[{ q: 'r', t: 'R_th' }, ' = ', { q: 'v', t: 'V_test' }, ' ÷ ', { q: 'i', t: 'I_test' }, ' = ',
+    tv('v', th.Rth, 'V'), ' ÷ ', { q: 'i', t: '1 A' }, ' = ', tv('r', th.Rth, 'Ω')], ['(the tool pushes a 1 A test current into A)']]) : ''}</div></li>`;
+
+  h += `<li>${btn(5)}<div><b>The equivalent.</b> `;
+  if (!(vth.open && rth.open)) {
+    h += 'Work out V<sub>th</sub> and R<sub>th</sub> first.</div></li></ol>';
+  } else {
+    h += `V<sub>th</sub> in series with R<sub>th</sub> acts exactly like the whole circuit at A–B.${equivSVG(th)}`;
+    if (th.withLoad) {
+      const il = answerRow(ctx, 'th-il', `Load current I<sub>L</sub> <small>(${esc(show(th.load.id))} back on)</small>`, Math.abs(th.withLoad.IL), 'A',
+        'One loop: V_th drives R_th and the load in series.');
+      const vl = answerRow(ctx, 'th-vl', 'Load voltage V<sub>L</sub>', Math.abs(th.withLoad.VL), 'V',
+        'The equivalent and the load make a voltage divider.');
+      h += il.html + (il.open && F ? eqHTML([[{ q: 'i', t: 'I_L' }, ' = ', { q: 'v', t: 'V_th' }, ' ÷ (', { q: 'r', t: 'R_th' }, ' + ', { q: 'r', t: 'R_L' }, ')'],
+        ['  = ', tv('v', Math.abs(th.Vth), 'V'), ' ÷ (', tv('r', th.Rth, 'Ω'), ' + ', tv('r', th.load.R, 'Ω'), ') = ', tv('i', Math.abs(th.withLoad.IL), 'A')]]) : '');
+      h += vl.html + (vl.open && F ? eqHTML([[{ q: 'v', t: 'V_L' }, ' = ', { q: 'i', t: 'I_L' }, ' × ', { q: 'r', t: 'R_L' }, ' = ',
+        tv('i', Math.abs(th.withLoad.IL), 'A'), ' × ', tv('r', th.load.R, 'Ω'), ' = ', tv('v', Math.abs(th.withLoad.VL), 'V')]]) : '');
+      const act = th.withLoad.actual;
+      if (il.open && act && Math.abs(Math.abs(act.IL) - Math.abs(th.withLoad.IL)) <= 1e-6 * Math.abs(th.withLoad.IL) + 1e-12) {
+        h += `<p class="okline"><span class="lamp go"></span> Matches the full circuit: ${esc(show(th.load.id))} carries ${esc(f3(Math.abs(act.IL), 'A'))}.</p>`;
+      }
+    } else if (th.IN !== null) {
+      h += '<p class="help small">Mark a resistor across A–B as the load to see its current from the equivalent.</p>';
+    }
+    h += '</div></li></ol>';
+  }
+  if (th.limited.length) {
+    h += `<p class="help small">${esc(th.limited.join(', '))} ${th.limited.length > 1 ? 'are' : 'is'} in current limit right now. Thevenin treats every supply
+      as a plain voltage source, so these numbers assume it holds its set voltage.</p>`;
+  }
+  h += `<div class="row-btns">${step ? '<button class="btn primary" data-act="th-done">Back to editing</button>'
+    : '<button class="btn" data-act="th-step" data-step="1">Show the steps on the board</button>'}</div>`;
+  return h;
+}
+
+/** The collapsed Thevenin card. */
+export function theveninClosed() {
+  return `<div class="card-head"><span class="label">Thevenin equivalent</span><button class="btn" data-act="th-open">Open</button></div>
+    <p class="help small">Replace everything feeding two points with one source and one resistor, step by step.</p>`;
 }

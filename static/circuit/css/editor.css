@@ -356,6 +356,31 @@ select.tbtn option { color: #17191b; }
 .whatif tr.now td { background: var(--faceplate-2); font-weight: 800; }
 .arow .alabel small { font-weight: 600; color: var(--ink-muted); }
 
+/* Thevenin */
+.thsteps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.thsteps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; font-size: 14px; line-height: 1.45; }
+.stepbtn { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--hairline); background: var(--faceplate-2); color: var(--ink);
+  font: 700 13px var(--f-mono); cursor: pointer; padding: 0; }
+.stepbtn:hover { border-color: var(--sel); }
+.stepbtn.on { background: var(--sel); border-color: var(--sel); color: #fff; }
+@media (prefers-color-scheme: dark) { .stepbtn.on { color: #0b1520; } }
+.equiv { display: block; width: 100%; max-width: 320px; margin: 8px 0 2px; color: var(--ink); }
+.equiv .ln { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.equiv .thin { stroke-width: 1.6; }
+.equiv .term { fill: var(--faceplate); stroke: currentColor; stroke-width: 2; }
+.equiv text { font: 700 13px var(--f-mono); fill: currentColor; }
+.equiv .tl { font: 800 13px var(--f-label); letter-spacing: .1em; }
+.equiv .vt, .equiv .vv { fill: var(--c-v); }
+.equiv .rt, .equiv .rv { fill: var(--c-r); }
+.equiv .sub { font-size: 10px; }
+.board .part.th-ghost { opacity: .22; }
+.board .part.th-short .ink { stroke: var(--c-v); stroke-dasharray: 6 4; }
+.th-mark { pointer-events: none; }
+.th-mark circle { fill: var(--sel); stroke: var(--board); stroke-width: 2; }
+.th-mark text { font: 800 12px var(--f-sans); fill: #fff; pointer-events: none; }
+@media (prefers-color-scheme: dark) { .th-mark text { fill: #0b1520; } }
+body.th-preview .board-wrap { box-shadow: inset 0 0 0 3px var(--sel), 0 16px 32px -22px rgba(0, 0, 0, .7); }
+
 @media (max-width: 960px) {
   .app { height: auto; min-height: 100dvh; }
   .topbar { padding: 8px 12px; gap: 8px; }

@@ -13,8 +13,9 @@ import { SHAPES, snap, pinDir, nearestOn, resistorBands, E12, E24 } from './view
 import { buildDemo, DEMO_STEPS } from './demo.js';
 import { readingFormula } from './core/explain.js';
 import { analyzeBridge } from './core/bridge.js';
-import { analyzeDivider } from './core/divider.js';
-import { bridgePanel, dividerPanel, gradeAnswer } from './views/tools.js';
+import { analyzeDivider, findLoad } from './core/divider.js';
+import { thevenin } from './core/thevenin.js';
+import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, gradeAnswer } from './views/tools.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
@@ -56,6 +57,10 @@ const S = {
   gdrafts: {},                             // typed-but-unchecked tool-panel guesses, by key
   answers: new Map(),                      // key → { value, hint } for the answers on screen now
   bridgeUnknown: 'R4',                     // the bridge panel's unknown resistor
+  thOpen: false,                           // the Thevenin panel is expanded
+  thTerms: 'load',                         // Thevenin terminals: 'load' (the load's ends) or 'probes'
+  thStep: null,                            // 1–5 while a Thevenin step is shown on the board
+  thIn: null,                              // the last Thevenin input: terminals, attachments, analysis
   view: { x: -60, y: -40, scale: 1 },
   pending: null,                           // wire being drawn: { from: term, to: [x,y], fresh: junction id or null }
   probeDrag: null,
@@ -361,6 +366,18 @@ function example(name) {
     add('ground', 100, 300, 0);
     w('V1.p', 'R1.a', 'vh'); w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('J1.j', 'R3.a', 'hv');
     w('R2.b', 'V1.n', 'hv'); w('R3.b', 'R2.b'); w('GND1.g', 'V1.n');
+  } else if (name === 'thevenin') {
+    // 24 V → R1 4 kΩ → node X; R2 12 kΩ from X to ground; R3 1 kΩ from X to A; load R4 2 kΩ from A to ground.
+    // By hand: V_th = 24 × 12k ÷ 16k = 18 V, R_th = 4k || 12k + 1k = 4 kΩ, I_L = 18 ÷ 6k = 3 mA.
+    add('vsource', 100, 200, 0, { ...PRESETS.bench, V: 24 });
+    add('resistor', 200, 120, 0, { R: 4000, Pmax: 0.25 });
+    add('resistor', 300, 200, 1, { R: 12000, Pmax: 0.25 });
+    add('resistor', 400, 120, 0, { R: 1000, Pmax: 0.25 });
+    add('resistor', 500, 200, 1, { R: 2000, Pmax: 0.25, load: true });
+    add('junction', 300, 120, 0);
+    add('ground', 100, 300, 0);
+    w('V1.p', 'R1.a', 'vh'); w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('J1.j', 'R3.a'); w('R3.b', 'R4.a', 'hv');
+    w('R2.b', 'V1.n', 'hv'); w('R4.b', 'R2.b'); w('GND1.g', 'V1.n');
   } else if (name === 'bridge') {
     // Left leg R1 over R2 (midpoint J1 = A), right leg R3 over R4 (J2 = B). R4 is the "unknown":
     // 1.2 kΩ against 1 kΩ in the other three, so the bridge starts out of balance.
@@ -489,8 +506,8 @@ function zoomAt(factor, clientX, clientY) {
 
 /** What renderBoard needs to draw the board for `path` ([] = main board). Only the open board
     (the innermost) is interactive; `passive` is for the small copy inside an expanded block's bubble. */
-function boardState(m, path, { passive = false } = {}) {
-  const circuit = scopeAt(S.circuit, path);
+function boardState(m, path, { passive = false, display = null } = {}) {
+  const circuit = display || scopeAt(S.circuit, path);
   const active = !passive && path.length === S.path.length;
   const P = pre(path);
   const ix = indexCircuit(circuit);
@@ -546,7 +563,12 @@ function render() {
   const m = measureNow();
   S.last = m;
   setViewBox();
-  $('board').innerHTML = `<rect class="board-bg" x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid)"/>${renderBoard(boardState(m, []))}`;
+  S.thIn = S.thOpen ? theveninInput(m) : null;
+  if (!S.thIn || !S.thIn.th || S.thIn.th.error || S.path.length) S.thStep = null;
+  const display = thDisplay(S.circuit, S.thIn, S.thStep);
+  $('board').innerHTML = `<rect class="board-bg" x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid)"/>${
+    renderBoard(boardState(m, [], { display }))}${thMarkers(S.thIn)}`;
+  document.body.classList.toggle('th-preview', !!S.thStep);
   const open = S.path.length > 0;
   $('subwin').hidden = !open;
   $('boardWrap').classList.toggle('dim', open);
@@ -881,11 +903,59 @@ function formulaBox(m) {
 
 /* ---------------------------------------------------------- tool panels */
 
+/** Thevenin's terminals and analysis: across the load (A is its higher-voltage end) or between the probes. */
+function theveninInput(m) {
+  const load = findLoad(S.circuit, { registry });
+  const red = probeTerm('red'), black = probeTerm('black');
+  const can = { load: !!load, probes: !!(red && black) };
+  const mode = can[S.thTerms] ? S.thTerms : can.load ? 'load' : can.probes ? 'probes' : null;
+  if (!mode) return { can, mode: null, loadId: null };
+  let a, b, attA, attB, aName, bName;
+  if (mode === 'load') {
+    const [pa, pb] = [`${load.id}.a`, `${load.id}.b`];
+    const up = m.base.ok && (m.base.voltage(pa, pb) ?? 0) < 0;      // A on the + end, so V_th comes out positive
+    [a, b] = up ? [pb, pa] : [pa, pb];
+    [attA, attB] = [{ kind: 'pin', term: a }, { kind: 'pin', term: b }];
+    [aName, bName] = [`${pretty(load.id)}'s ${up ? 'b' : 'a'} end`, `its ${up ? 'a' : 'b'} end`];
+  } else {
+    [a, b, attA, attB] = [red, black, S.probes.red, S.probes.black];
+    [aName, bName] = ['the red probe’s point', 'the black probe’s point'];
+  }
+  const th = thevenin(S.circuit, a, b, { registry, load: load && load.id });
+  return { can, mode, a, b, attA, attB, aName, bName, th, loadId: load && load.id };
+}
+
+/** The board as a Thevenin step sees it: the load faded out (steps 1–4), sources zeroed (steps 3–4). */
+function thDisplay(circuit, inp, step) {
+  if (!step || !inp || !inp.th || inp.th.error) return null;
+  const th = inp.th;
+  return { ...circuit, components: circuit.components.map((c) => {
+    if (step <= 4 && th.load && c.id === th.load.id) return { ...c, thGhost: true };
+    if (step >= 3 && step <= 4 && c.type === 'vsource') return { ...c, thShort: true };
+    if (step >= 3 && step <= 4 && c.type === 'isource') return { ...c, thGhost: true };
+    return c;
+  }) };
+}
+
+/** "A" and "B" tags on the main board at the Thevenin terminals. */
+function thMarkers(inp) {
+  if (!inp || !inp.mode || S.path.length || !inp.th || inp.th.error) return '';
+  const ix = indexCircuit(S.circuit);
+  return [['A', inp.attA], ['B', inp.attB]].map(([name, att]) => {
+    const pp = probePoint(ix, S.circuit, [], att);
+    if (!pp || !pp.point) return '';
+    const [x, y] = pp.point;
+    return `<g class="th-mark"><circle cx="${x - 16}" cy="${y - 16}" r="10"/><text x="${x - 16}" y="${y - 12}" text-anchor="middle">${name}</text></g>`;
+  }).join('');
+}
+
 function renderTools(m) {
   const ctx = { guessFirst: S.guessFirst, formulas: S.formulas, guesses: S.guesses, drafts: S.gdrafts, answers: new Map() };
+  const hasSource = S.circuit.components.some((c) => c.type === 'vsource' || c.type === 'isource');
   const html = [
     dividerPanel(ctx, analyzeDivider(S.circuit, m.base, { registry })),
     bridgePanel(ctx, analyzeBridge(S.circuit, m.base, { registry }), S.bridgeUnknown),
+    S.thOpen && S.thIn ? theveninPanel(ctx, S.thIn, S.thStep) : hasSource ? theveninClosed() : '',
   ].filter(Boolean).join('<hr class="tools-sep">');
   S.answers = ctx.answers;
   const el = $('toolsCard');
@@ -988,6 +1058,12 @@ const hitUnder = (e) => {
 function onBoardDown(e) {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   $('tip').hidden = true;
+  if (S.thStep) {           // the board is showing a Thevenin step, not the circuit as built
+    S.thStep = null;
+    render();
+    toast('Back to editing. The Thevenin panel stays open.');
+    return;
+  }
   const p = toWorld(e);
   const hitEl = e.target.closest('[data-hit]');
   const hit = hitEl ? hitEl.dataset : {};
@@ -1256,6 +1332,24 @@ function act(name, el) {
     case 'guess-check':
       checkGuess(el.dataset.key);
       return;
+    case 'th-open':
+      S.thOpen = true;
+      render();
+      return;
+    case 'th-close':
+      S.thOpen = false;
+      S.thStep = null;
+      render();
+      return;
+    case 'th-step':
+      if (S.path.length) { toast('Close the Req block window to see Thevenin steps on the main board.'); return; }
+      S.thStep = Number(el.dataset.step);
+      render();
+      return;
+    case 'th-done':
+      S.thStep = null;
+      render();
+      return;
     case 'guess-show':
       S.guesses[el.dataset.key] = { how: 'shown' };
       render();
@@ -1437,6 +1531,7 @@ async function boot() {
   });
   tools.addEventListener('change', (e) => {
     if (e.target.matches('[data-bridge-unknown]')) { S.bridgeUnknown = e.target.value; render(); }
+    if (e.target.matches('[data-th-terms]')) { S.thTerms = e.target.value; S.thStep = null; render(); }
   });
   $('shareBtn').onclick = share;
   $('clearBtn').onclick = clearBoard;

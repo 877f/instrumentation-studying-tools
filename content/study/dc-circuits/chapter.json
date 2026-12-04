@@ -120,6 +120,29 @@
         {"front": "Total current in a loaded divider", "back": "I_T = I_B + I_L, all of it through the top resistor"},
         {"front": "What a load does to a divider", "back": "It sits in parallel with the bleeder, so V_out drops"}
       ]
+    },
+    {
+      "id": "4",
+      "title": "Thevenin's theorem",
+      "topics": "Open-circuit voltage · shorting the sources · Thevenin resistance · the equivalent circuit and load current",
+      "learn": {
+        "explain": [
+          "Thevenin's theorem says that any circuit of resistors and sources, seen from two terminals, acts exactly like one voltage source V_th in series with one resistor R_th. Once you have those two numbers, every load you could connect is a one-loop problem.",
+          "Step 1: remove the load, so the terminals A and B are open. Step 2: find the voltage from A to B. That open-circuit voltage is V_th. Any resistor that leads only to the open terminal carries no current, so it drops nothing.",
+          "Step 3: zero the sources. A voltage source becomes a short (a real supply keeps its internal resistance), and a current source becomes an open. Step 4: find the resistance looking into A and B. That's R_th.",
+          "Step 5: draw V_th in series with R_th, put the load back across A and B, and solve one loop: I_L = V_th ÷ (R_th + R_L). Trying several loads is now quick, because only that last step changes."
+        ],
+        "example": {"type": "thev_il", "params": {"vs": 24, "r1": 4000, "r2": 12000, "r3": 1000, "rl": 2000}, "title": "The load current, the Thevenin way"},
+        "bench": {"label": "Open this circuit on the bench", "href": "/tools/circuit/bench#ex=thevenin"}
+      },
+      "flashcards": [
+        {"front": "Thevenin's theorem", "back": "Any linear circuit, seen from two terminals, acts like V_th in series with R_th"},
+        {"front": "V_th", "back": "The open-circuit voltage across A–B with the load removed"},
+        {"front": "R_th", "back": "The resistance looking into A–B with the load removed and the sources zeroed"},
+        {"front": "Zeroing a voltage source", "back": "Replace it with a short (keep any internal resistance)"},
+        {"front": "Zeroing a current source", "back": "Replace it with an open"},
+        {"front": "Load current from the equivalent", "back": "I_L = V_th ÷ (R_th + R_L)"}
+      ]
     }
   ]
 }

@@ -160,7 +160,7 @@ A DC circuit builder and multimeter trainer at `/tools/circuit`. It runs entirel
 
 **Show formulas** (top bar) puts the formula behind the meter's reading under the meter, with the circuit's own numbers, and links to that formula on the DC Circuits formula page. It's off until you press it, and the bench remembers the setting.
 
-**Tool panels** appear under the meter when the circuit calls for one. Tick **This is the load** on a resistor (it gets a LOAD tag; one per circuit) and the **Loaded divider** panel shows the output with and without the load, the bleeder, load and total currents, and a table of other load values (Examples → Loaded divider with bleeder). The **Wheatstone bridge** panel (Examples → Wheatstone bridge, or any bridge you draw) shows the four arms, the two ratios, whether it's balanced, the output voltage, and any one resistor solved for balance, with a button to set it. **Let me guess first** (top bar) hides those answers behind a box with Check and Show me, so you work them out first; it's off until you press it. Show formulas adds each answer's formula with the numbers plugged in.
+**Tool panels** appear under the meter when the circuit calls for one. Tick **This is the load** on a resistor (it gets a LOAD tag; one per circuit) and the **Loaded divider** panel shows the output with and without the load, the bleeder, load and total currents, and a table of other load values (Examples → Loaded divider with bleeder). The **Thevenin equivalent** card (Open it under the meter) works on any circuit: pick the load's two ends or the two probe points as A and B, and it walks through removing the load, the open-circuit voltage V_th, shorting the sources, R_th, and the equivalent circuit with the load put back, checked against the full circuit. Tap a step number to see that step on the board (the load faded, the supply drawn as a short). Examples → Thevenin has a 24 V circuit that works out to 18 V and 4 kΩ. The **Wheatstone bridge** panel (Examples → Wheatstone bridge, or any bridge you draw) shows the four arms, the two ratios, whether it's balanced, the output voltage, and any one resistor solved for balance, with a button to set it. **Let me guess first** (top bar) hides those answers behind a box with Check and Show me, so you work them out first; it's off until you press it. Show formulas adds each answer's formula with the numbers plugged in.
 
 ## Study guide: DC Circuits & Components
 
@@ -171,8 +171,9 @@ Topics from the Instrumentation, Automation & Robotics class, at `/#/study/dc-ci
 | 1 · Basics | Ohm's law, power, series and parallel, voltage and current dividers |
 | 2 · Wheatstone bridge | The unknown resistor at balance; the output voltage when unbalanced (a signed answer: red lead on the left midpoint) |
 | 3 · Loads and bleeders | The loaded divider's output; bleeder, load or total current; how much the load lowers the output |
+| 4 · Thevenin's theorem | V_th, R_th and the load current for a supply, a divider and a series resistor |
 
-Coming next, in this order: Thevenin, potentiometers, LEDs, fuses, capacitors and RC, transducers, then jumpers, wire colors and the resistor color code.
+Coming next, in this order: potentiometers, LEDs, fuses, capacitors and RC, transducers, then jumpers, wire colors and the resistor color code.
 
 Each section opens on **Learn**: a plain-English explanation, the key formulas, one worked example, and a button that opens the matching circuit on the Circuit Bench. **Practice**, **Formulas** and **Cards** work like Geometry's. The worked example is solved by the same code that grades Practice, so its numbers can't drift from the answer key.
 

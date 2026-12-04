@@ -9,6 +9,7 @@ Sections are numbered in the order the topics were added to the site:
   1  Basics: Ohm's law, power, series and parallel, voltage and current dividers
   2  Wheatstone bridge: the unknown resistor at balance, the output when unbalanced
   3  Loads and bleeders: the loaded divider's output, its three currents, the load's effect
+  4  Thevenin's theorem: V_th, R_th and the load current for a divider-plus-series-resistor circuit
 """
 import math
 
@@ -511,6 +512,85 @@ def ldd_solve(p):
                     ["A smaller bleeder (a stiffer divider) would hold the output closer to its no-load value, but wastes more power."])
 
 
+# ====================================================================== 4. Thevenin's theorem
+# Supply → R1 → node X; R2 from X to ground; R3 from X to terminal A; the load R_L from A to ground (B).
+
+def th_gen(rng):
+    return {"vs": rng.choice(SUPPLIES), "r1": resistor(rng, 470, 22e3), "r2": resistor(rng, 470, 22e3),
+            "r3": resistor(rng, 100, 10e3), "rl": resistor(rng, 470, 47e3)}
+
+
+def th_valid(p):
+    keys(p, "vs", "r1", "r2", "r3", "rl")
+    num(p, "vs", 0.1, 1000)
+    for k in ("r1", "r2", "r3", "rl"):
+        num(p, k, 1, 1e7)
+    return True
+
+
+def th_numbers(p):
+    vth = p["vs"] * p["r2"] / (p["r1"] + p["r2"])
+    rp = p["r1"] * p["r2"] / (p["r1"] + p["r2"])
+    rth = rp + p["r3"]
+    il = vth / (rth + p["rl"])
+    return {"vth": vth, "rp": rp, "rth": rth, "il": il, "vl": il * p["rl"]}
+
+
+def th_setup(p):
+    return (f"A {V(p['vs'])} supply feeds R1 ({R(p['r1'])}) to a node X. R2 ({R(p['r2'])}) runs from X to ground, and R3 "
+            f"({R(p['r3'])}) runs from X to terminal A. The load, R_L ({R(p['rl'])}), connects from A to ground, which is terminal B.")
+
+
+def th_vsteps(p, n):
+    return ["Remove the load. With A open, no current flows in R3, so it drops nothing: V_th is the voltage at X.",
+            f"V_th = V_s × R2 ÷ (R1 + R2) = {V(p['vs'])} × {R(p['r2'])} ÷ ({R(p['r1'])} + {R(p['r2'])})"]
+
+
+def th_rsteps(p, n):
+    return ["Short the supply. Looking in from A: R3 in series with (R1 || R2).",
+            f"R1 || R2 = ({R(p['r1'])} × {R(p['r2'])}) ÷ ({R(p['r1'])} + {R(p['r2'])}) = {mid(n['rp'], 'Ω')}",
+            f"R_th = R3 + R1 || R2 = {R(p['r3'])} + {mid(n['rp'], 'Ω')}"]
+
+
+def thv_view(p):
+    return {"text": th_setup(p) + " Find the Thevenin voltage the load sees.",
+            "hint": "Take the load away. Does any current flow through R3 then? That tells you what's left to work out."}
+
+
+def thv_solve(p):
+    n = th_numbers(p)
+    return Solution(Elec(n["vth"], "voltage", slips=[(n["vl"], "That's the load's voltage with it connected. V_th is the "
+                                                               "open-circuit voltage, with the load removed.")]),
+                    th_vsteps(p, n) + [f"V_th = {eng3(n['vth'], 'V')}"])
+
+
+def thr_view(p):
+    return {"text": th_setup(p) + " Find the Thevenin resistance seen from A and B.",
+            "hint": "Remove the load and short the supply. Then see how R1, R2 and R3 connect between A and B."}
+
+
+def thr_solve(p):
+    n = th_numbers(p)
+    return Solution(Elec(n["rth"], "resistance", slips=[(p["r1"] + p["r2"] + p["r3"], "That adds all three in series. With the "
+                                                         "supply shorted, R1 and R2 are in parallel."),
+                                                        (n["rp"], "That's R1 || R2 alone. R3 is in series with them.")]),
+                    th_rsteps(p, n) + [f"R_th = {eng3(n['rth'], 'Ω')}"])
+
+
+def thi_view(p):
+    return {"text": th_setup(p) + " Use Thevenin's theorem to find the load current.",
+            "hint": "Find the Thevenin voltage and resistance first. Then put the load back: it's one series loop."}
+
+
+def thi_solve(p):
+    n = th_numbers(p)
+    return Solution(Elec(n["il"], "current"),
+                    th_vsteps(p, n) + [f"V_th = {mid(n['vth'], 'V')}"] + th_rsteps(p, n) + [f"R_th = {mid(n['rth'], 'Ω')}",
+                     f"Load back on: I_L = V_th ÷ (R_th + R_L) = {mid(n['vth'], 'V')} ÷ ({mid(n['rth'], 'Ω')} + {R(p['rl'])})",
+                     f"I_L = {eng3(n['il'], 'A')}"],
+                    [f"The load's voltage is I_L × R_L = {eng3(n['vl'], 'V')}. Change R_L and only this last step changes."])
+
+
 TYPES = [
     Type("ohm", "1", "Ohm's law: find I, R or V", ohm_gen, ohm_valid, ohm_view, ohm_solve),
     Type("power", "1", "Power from two of V, I and R", power_gen, power_valid, power_view, power_solve),
@@ -525,4 +605,7 @@ TYPES = [
          lambda rng: ld_gen(rng, ask=rng.choice(("ib", "il", "it"))),
          lambda p: p["ask"] in ASK and ld_valid(p, "ask"), ldi_view, ldi_solve),
     Type("loaded_drop", "3", "Loaded divider: how much the load lowers the output", ld_gen, ld_valid, ldd_view, ldd_solve),
+    Type("thev_v", "4", "Thevenin voltage", th_gen, th_valid, thv_view, thv_solve),
+    Type("thev_r", "4", "Thevenin resistance", th_gen, th_valid, thr_view, thr_solve),
+    Type("thev_il", "4", "Load current from the Thevenin equivalent", th_gen, th_valid, thi_view, thi_solve),
 ]
