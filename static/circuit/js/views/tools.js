@@ -321,3 +321,44 @@ export function potPanel(ctx, a) {
   }
   return h;
 }
+
+/* ------------------------------------------------------------------ LED and its series resistor */
+
+/**
+ * a: { id, color, Vf, Irated, Imax, state: 'lit'|'dark'|'burned', burned, I, V, series (resistor id or null),
+ *      calc: ledResistor() output, vs, iF } built by app.js.
+ */
+export function ledPanel(ctx, a) {
+  if (!a) return '';
+  const st = a.state === 'burned' ? `<b class="bad">burned out</b> (${a.burned === 'reversed' ? 'reverse breakdown' : 'too much current'})`
+    : a.state === 'lit' ? `lit, <span class="q-i">${esc(f3(a.I, 'A'))}</span> (rated ${esc(f3(a.Irated, 'A'))}, max ${esc(f3(a.Imax, 'A'))})`
+      : 'dark: below its forward voltage, or in backwards';
+  let h = `<div class="card-head"><span class="label">LED</span><span class="model">${esc(show(a.id))} · ${esc(a.color)} · V<sub>f</sub> ${esc(f3(a.Vf, 'V'))}</span></div>
+    <p class="help small">Right now it’s ${st}.${a.state === 'burned' ? ' Fix the circuit, then press Replace LED in its settings.' : ''}</p>
+    <h3 class="eq-h">Series resistor calculator</h3>
+    <div class="lcalc"><label class="field"><span>Supply V<sub>s</sub></span><input class="num lcin" data-led-calc="vs" value="${esc(f3(a.vs, 'V'))}" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span>LED current I<sub>f</sub></span><input class="num lcin" data-led-calc="if" value="${esc(f3(a.iF, 'A'))}" autocomplete="off" spellcheck="false"></label></div>`;
+  const c = a.calc;
+  if (c.error) return `${h}<p class="gmsg">${esc(c.error)}</p>`;
+  const row = answerRow(ctx, 'led-r', 'Series resistor R', c.R, 'Ω',
+    'The resistor drops whatever the LED doesn’t. Find that voltage, then Ohm’s law with the current you want.');
+  h += row.html;
+  if (row.open && ctx.formulas) {
+    h += eqHTML([[{ q: 'r', t: 'R' }, ' = (', { q: 'v', t: 'V_s' }, ' − ', { q: 'v', t: 'V_f' }, ') ÷ ', { q: 'i', t: 'I_f' }],
+      ['  = (', tv('v', a.vs, 'V'), ' − ', tv('v', a.Vf, 'V'), ') ÷ ', tv('i', a.iF, 'A'), ' = ', tv('r', c.R, 'Ω')]]);
+  }
+  if (row.open) {
+    const pw = (w) => (w < 1 ? `${{ 0.125: '⅛', 0.25: '¼', 0.5: '½' }[w]} W` : `${w} W`);
+    h += `<div class="arow"><span class="alabel">Next standard value up</span><b class="aval q-r">${esc(f3(c.Rstd, 'Ω'))}</b></div>
+      <p class="help small">With ${esc(f3(c.Rstd, 'Ω'))} the LED gets ${esc(f3(c.Istd, 'A'))}, a little under ${esc(f3(a.iF, 'A'))}, and the resistor
+      dissipates ${esc(f3(c.P, 'W'))}${c.rating ? `: use a ${pw(c.rating)} resistor or bigger (twice the power, so it runs cool)` : ''}.</p>`;
+    if (ctx.formulas) {
+      h += eqHTML([[{ q: 'p', t: 'P_R' }, ' = ', { q: 'i', t: 'I' }, '² × ', { q: 'r', t: 'R' }, ' = (', tv('i', c.Istd, 'A'), ')² × ', tv('r', c.Rstd, 'Ω'), ' = ', tv('p', c.P, 'W')]]);
+    }
+    if (a.series) {
+      h += `<div class="row-btns"><button class="btn" data-act="led-set-r" data-id="${esc(a.series)}" data-value="${c.Rstd}">
+        Set ${esc(show(a.series))} to ${esc(f3(c.Rstd, 'Ω'))}</button></div>`;
+    }
+  }
+  return h;
+}

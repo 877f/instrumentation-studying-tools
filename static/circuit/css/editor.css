@@ -362,6 +362,14 @@ select.tbtn option { color: #17191b; }
 .board .part.t-pot:hover .wiper-head, .board .part.t-pot.sel .wiper-head { stroke: var(--sel); }
 .card input.slider { width: 100%; accent-color: var(--sel); height: 28px; margin: 2px 0 0; }
 
+/* LED */
+.board .led-glow { stroke: none; filter: blur(3px); }
+.board .led-body.burned { stroke: #8a8a8a; }
+.board .burnt { stroke: var(--c-v); stroke-width: 2.4; }
+.lcalc { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lcalc .field { margin-top: 6px; }
+.card .bad { color: var(--stop-ink); }
+
 /* Thevenin */
 .thsteps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
 .thsteps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; font-size: 14px; line-height: 1.45; }

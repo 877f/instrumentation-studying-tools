@@ -66,6 +66,15 @@ export function readingFormula(circuit, m, probes, opts = {}) {
         [sym('p', 'P'), ' = ', sym('v', 'V'), ' × ', sym('i', 'I'), ' = ', tok('v', v, 'V'), ' × ', tok('i', i, 'A'), ' = ', tok('p', v * i, 'W')],
       ], m);
     }
+    const led = across.find((c) => c.type === 'led');
+    if (led) {
+      const lit = res[led.id].extra.on;
+      return out(lit ? 'led' : null, `${show(led.id)} is ${lit ? 'lit' : 'dark'}`, lit
+        ? [['A lit LED drops about its forward voltage, whatever the current:'],
+          [sym('v', 'V'), ' ≈ ', sym('v', 'V_f'), ' = ', tok('v', led.params.Vf, 'V'), `  (${led.params.color})`]]
+        : [['Below its forward voltage (', tok('v', led.params.Vf, 'V'), ') or in backwards, an LED passes almost no current,'],
+          ['so it has nearly the whole voltage across it and stays dark.']], m);
+    }
     const s = across.find((c) => c.type === 'vsource' && res[c.id].extra.mode === 'CV');
     if (s) {
       const i = res[s.id].extra.supplyCurrent, rint = s.params.r;

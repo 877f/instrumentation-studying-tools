@@ -34,6 +34,9 @@ The circuit autosaves in the browser. **Share** copies a link that holds the who
 
 - **Potentiometer** (`js/components/pot.js`, `js/core/pots.js`): a three-pin part, a–w is `pos × R` and w–b is `(1 − pos) × R`, each at least 0.01 Ω (the wiper's contact resistance at the very end, which also keeps the matrix from dividing by zero). Drag the wiper arrow (`data-hit="wiper"`) or use the inspector's slider. It warns when any piece of track carries more than √(P ÷ R). The panel works out from the wiring whether it's a voltage divider (all three pins on different nodes: V_wb, and the unloaded V_ab × R_wb ÷ R) or a rheostat (one end and the wiper; the other end open or tied to the wiper). A pot needs only two of its pins wired before the "isn't connected" warning stops (`minPins: 2`). Tests: `tests/circuit/pot.test.mjs`.
 
+- **LED** (`js/components/led.js`, `js/core/ledcalc.js`): anode a, cathode k. Off it's 1 GΩ; on it's its forward voltage V_f in series with 0.1 Ω, so it drops about V_f whatever the current, the way the textbook treats it (the 0.1 Ω changes nothing in 3 figures with a normal series resistor, and keeps a dead short across an ideal supply solvable). The solver starts it off and flips it on or off until the state matches the voltages (the same re-solve loop the supply's current limit uses). It glows on the board, brighter with more current, warns over its rated current (20 mA), and **burns out** over its absolute maximum (30 mA) or past its 5 V reverse rating. The panel shows its state and a series-resistor calculator (next E12 value up, the current and power with it, a power rating with 2× headroom) with a button to set the resistor wired in series with it. Thevenin refuses circuits with LEDs (`nonlinear: true`). Tests: `tests/circuit/led.test.mjs`.
+- **Burning out and blowing** (`js/core/trips.js`): a part's `trip(result, params)` reports when it's past a limit. After every change the bench solves (with the meter in, if the probes are placed), latches the worst trip into the part's params, re-solves and repeats, then says what happened. It's part of the same undo step as the change that caused it.
+
 **Let me guess first** (top bar, off by default, remembered) hides each panel answer behind a box with Check and Show me. A guess is right within 1 %; a wrong one gets a words-only hint (wrong sign, a power of 10 off, close, or the panel's own hint). The answer stays revealed until its value changes, so editing the circuit asks for a new guess. Req blocks keep their own check, which is always on. With **Show formulas** on, each revealed answer also shows its formula with the numbers.
 
 Values come from the solve with the meter in the circuit, so they agree with the display. Nothing shows for a setup mistake (the warnings cover those) or for a part inside a Req block whose Req isn't checked yet. Each formula links to the DC Circuits study guide's formula page (`/#/study/dc-circuits/formulas/<id>`). The logic is `js/core/explain.js`, tested in `tests/circuit/explain.test.mjs`.
@@ -77,6 +80,8 @@ js/core/bridge.js      Wheatstone bridge: find it from the wiring, balance, unkn
 js/core/divider.js     the load resistor and the loaded divider with a bleeder
 js/core/thevenin.js    Thevenin's theorem step by step: V_th, R_th, the equivalent and the load current
 js/core/pots.js        how a potentiometer is wired: voltage divider or rheostat
+js/core/ledcalc.js     LED series resistor: R, the next standard value, current and power
+js/core/trips.js       parts that burn out or blow: find the worst, latch it, re-solve
 js/views/tools.js      tool panels under the meter, and the "Let me guess first" answer rows
 js/components/*.js     one file per part type
 js/components/registry.js   the list of part types

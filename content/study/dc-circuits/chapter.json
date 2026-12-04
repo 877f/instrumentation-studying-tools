@@ -175,6 +175,29 @@
         {"front": "Why a fixed resistor with a rheostat?", "back": "Turned to 0 Ω, the rheostat alone would short the supply"},
         {"front": "Safe current in a pot's track", "back": "I_max = √(P ÷ R), anywhere along the track"}
       ]
+    },
+    {
+      "id": "6",
+      "title": "LEDs",
+      "topics": "Forward voltage by color · polarity · the series resistor · ratings and burning out",
+      "learn": {
+        "explain": [
+          "An LED (light-emitting diode) only conducts one way: from the anode (+, the triangle's flat side in the symbol, the longer leg on a real LED) to the cathode (the bar in the symbol, the flat edge and shorter leg on the part). In backwards it stays dark.",
+          "Once it's lit, an LED drops about the same voltage whatever the current: its forward voltage V_f. It depends on the color: about 2.0 V for red, 2.1 V for orange and yellow, 2.2 V for green, and about 3.2 V for blue and white. Below V_f it stays dark.",
+          "Because the voltage hardly changes, something else has to set the current: a series resistor. It drops whatever voltage the LED doesn't, so R = (V_s − V_f) ÷ I_f. Pick the next standard value up, and a power rating about twice what it dissipates.",
+          "A standard 5 mm LED is rated about 20 mA, with an absolute maximum around 30 mA, and survives only about 5 V backwards. Connect one straight across a battery with no resistor and the current is limited only by the battery's internal resistance: it burns out instantly."
+        ],
+        "example": {"type": "led_r", "params": {"vs": 9, "color": "red", "if": 0.02}, "title": "A red LED on 9 V at 20 mA"},
+        "bench": {"label": "Open an LED circuit on the bench", "href": "/tools/circuit/bench#ex=led"}
+      },
+      "flashcards": [
+        {"front": "LED anode and cathode", "back": "Anode +: triangle side, longer leg. Cathode −: the bar, flat edge, shorter leg"},
+        {"front": "Forward voltage, red LED", "back": "About 2.0 V"},
+        {"front": "Forward voltage, blue or white LED", "back": "About 3.2 V"},
+        {"front": "LED series resistor", "back": "R = (V_s − V_f) ÷ I_f, then the next standard value up"},
+        {"front": "Typical LED current", "back": "About 20 mA rated, around 30 mA absolute maximum"},
+        {"front": "An LED with no series resistor", "back": "Nothing limits the current: it burns out"}
+      ]
     }
   ]
 }

@@ -11,6 +11,7 @@ Sections are numbered in the order the topics were added to the site:
   3  Loads and bleeders: the loaded divider's output, its three currents, the load's effect
   4  Thevenin's theorem: V_th, R_th and the load current for a divider-plus-series-resistor circuit
   5  Potentiometers: the wiper voltage as a divider, the current as a rheostat, a rheostat's range
+  6  LEDs: the series resistor, the current with a given resistor, the resistor's power
 """
 import math
 
@@ -684,6 +685,92 @@ def range_solve(p):
                     ["Without the fixed resistor, turning the rheostat to 0 Ω would short the supply."])
 
 
+# ====================================================================== 6. LEDs
+# The forward voltages match the Circuit Bench's LED colors (static/circuit/js/components/led.js).
+
+LED_VF = {"red": 2.0, "orange": 2.1, "yellow": 2.1, "green": 2.2, "blue": 3.2, "white": 3.2}
+LED_MA = (10, 15, 20)
+
+
+def led_gen(rng, **extra):
+    while True:
+        color = rng.choice(tuple(LED_VF))
+        p = {"vs": rng.choice((5, 9, 12, 15, 24)), "color": color, **extra}
+        if p["vs"] - LED_VF[color] >= 1:
+            return p
+
+
+def led_valid(p, *more):
+    keys(p, "vs", "color", *more)
+    num(p, "vs", 0.1, 1000)
+    return p["color"] in LED_VF and p["vs"] > LED_VF[p["color"]]
+
+
+def led_name(p):
+    return f"a {p['color']} LED (forward voltage {LED_VF[p['color']]:.1f} V)"
+
+
+def ledr_view(p):
+    return {"text": f"You want {led_name(p)} to run at {A(p['if'])} from a {V(p['vs'])} supply. What series resistor does it need?",
+            "hint": "The resistor drops whatever voltage the LED doesn't. Find that voltage, then use Ohm's law with the LED current."}
+
+
+def ledr_solve(p):
+    vf = LED_VF[p["color"]]
+    r = (p["vs"] - vf) / p["if"]
+    return Solution(Elec(r, "resistance", slips=[(p["vs"] / p["if"], "That ignores the LED's forward voltage. The resistor only drops "
+                                                                       "what's left after the LED takes its share.")]),
+                    [f"Resistor's voltage: V_s − V_f = {V(p['vs'])} − {V(vf)} = {mid(p['vs'] - vf, 'V')}",
+                     "R = (V_s − V_f) ÷ I_f",
+                     f"R = {mid(p['vs'] - vf, 'V')} ÷ {A(p['if'])}",
+                     f"R = {eng3(r, 'Ω')}"],
+                    ["In practice you'd pick the next standard value up, so the current ends up a little under the target."])
+
+
+def ledi_view(p):
+    return {"text": f"{led_name(p).capitalize()} is in series with a {R(p['r'])} resistor across a {V(p['vs'])} supply. "
+                    "How much current flows through the LED?",
+            "hint": "A lit LED drops about its forward voltage. The resistor has the rest, and its current is the LED's current."}
+
+
+def ledi_solve(p):
+    vf = LED_VF[p["color"]]
+    i = (p["vs"] - vf) / p["r"]
+    return Solution(Elec(i, "current", slips=[(p["vs"] / p["r"], "That leaves out the LED's forward voltage.")]),
+                    [f"Resistor's voltage: V_s − V_f = {V(p['vs'])} − {V(vf)} = {mid(p['vs'] - vf, 'V')}",
+                     f"I = (V_s − V_f) ÷ R = {mid(p['vs'] - vf, 'V')} ÷ {R(p['r'])}",
+                     f"I = {eng3(i, 'A')}"],
+                    ["Under about 20 mA is safe for a standard 5 mm LED; most are rated 30 mA absolute maximum."])
+
+
+def ledp_view(p):
+    return {"text": f"{led_name(p).capitalize()} runs at {A(p['if'])} from a {V(p['vs'])} supply through its series resistor. "
+                    "How much power does the resistor dissipate?",
+            "hint": "The resistor has the supply voltage minus the LED's forward voltage across it, and the LED current through it."}
+
+
+def ledp_solve(p):
+    vf = LED_VF[p["color"]]
+    w = (p["vs"] - vf) * p["if"]
+    return Solution(Elec(w, "power", slips=[(p["vs"] * p["if"], "That's the power from the whole supply. The resistor has only "
+                                                                  "V_s − V_f across it.")]),
+                    [f"Resistor's voltage: V_s − V_f = {V(p['vs'])} − {V(vf)} = {mid(p['vs'] - vf, 'V')}",
+                     f"P = V × I = {mid(p['vs'] - vf, 'V')} × {A(p['if'])}",
+                     f"P = {eng3(w, 'W')}"],
+                    ["Pick a resistor rated for about twice that, so it runs cool."])
+
+
+def ledi_gen(rng):
+    while True:                       # a sensible LED current, 5 mA to 25 mA
+        p = led_gen(rng, r=resistor(rng, 100, 4.7e3))
+        if 0.005 <= (p["vs"] - LED_VF[p["color"]]) / p["r"] <= 0.025:
+            return p
+
+
+def led_if_valid(p):
+    return led_valid(p, "if") and num(p, "if", 1e-4, 0.1) > 0
+
+
 TYPES = [
     Type("ohm", "1", "Ohm's law: find I, R or V", ohm_gen, ohm_valid, ohm_view, ohm_solve),
     Type("power", "1", "Power from two of V, I and R", power_gen, power_valid, power_view, power_solve),
@@ -706,4 +793,11 @@ TYPES = [
          lambda p: rheo_valid(p, "frac") and 0.01 <= num(p, "frac", 0.01, 0.99), rheo_view, rheo_solve),
     Type("pot_range", "5", "Rheostat: the most or least current", lambda rng: rheo_gen(rng, ask=rng.choice(("max", "min"))),
          lambda p: p["ask"] in ("max", "min") and rheo_valid(p, "ask"), range_view, range_solve),
+    Type("led_r", "6", "LED: the series resistor", lambda rng: led_gen(rng, **{"if": rng.choice(LED_MA) / 1000}), led_if_valid,
+         ledr_view, ledr_solve),
+    Type("led_i", "6", "LED: the current with a given resistor", ledi_gen,
+         lambda p: led_valid(p, "r") and num(p, "r", 1, 1e7) > 0,
+         ledi_view, ledi_solve),
+    Type("led_p", "6", "LED: the resistor's power", lambda rng: led_gen(rng, **{"if": rng.choice(LED_MA) / 1000}), led_if_valid,
+         ledp_view, ledp_solve),
 ]

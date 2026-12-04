@@ -22,10 +22,11 @@ from core.elec import Elec
 
 sys.stdout.reconfigure(encoding="utf-8")
 DC = BY_ID["dc-circuits"]
+DC_PROBLEMS = sys.modules["study_dc_circuits"]
 GEO = BY_ID["geometry-ch2"]
 N = 200
 # Sections planned for later phases (formula-page links to them show "coming soon" until they exist).
-PLANNED = {"6", "7", "8", "9", "10"}
+PLANNED = {"7", "8", "9", "10"}
 failures, passed = [], [0]
 
 
@@ -93,6 +94,11 @@ HAND = [
     ("pot_rheo", {"vs": 12, "rs": 470, "r": 1000, "frac": 0.5}, "12.4 mA", 12 / 970),             # 470 + 500 Ω
     ("pot_range", {"vs": 12, "rs": 470, "r": 1000, "ask": "max"}, "25.5 mA", 12 / 470),           # 12 ÷ 470
     ("pot_range", {"vs": 12, "rs": 470, "r": 1000, "ask": "min"}, "8.16 mA", 12 / 1470),          # 12 ÷ 1470
+    # LEDs: red 2.0 V, green 2.2 V, blue and white 3.2 V
+    ("led_r", {"vs": 9, "color": "red", "if": 0.02}, "350 Ω", 350),                                # 7 V ÷ 20 mA
+    ("led_r", {"vs": 5, "color": "blue", "if": 0.015}, "120 Ω", 120),                              # 1.8 V ÷ 15 mA
+    ("led_i", {"vs": 12, "color": "green", "r": 470}, "20.9 mA", 9.8 / 470),                       # 9.8 V ÷ 470 Ω
+    ("led_p", {"vs": 12, "color": "white", "if": 0.02}, "176 mW", 0.176),                          # 8.8 V × 20 mA
 ]
 
 
@@ -212,6 +218,14 @@ def learn_tests():
     check(ex4["answer"] == "3.00 mA", f"Thevenin worked example: {ex4['answer']} (hand: 18 V ÷ (4k + 2k))")
     ex5 = next(s for s in d["sections"] if s["id"] == "5")["learn"]["example"]
     check(ex5["answer"] == "12.4 mA", f"pot worked example: {ex5['answer']} (hand: 12 V ÷ 970 Ω)")
+    ex6 = next(s for s in d["sections"] if s["id"] == "6")["learn"]["example"]
+    check(ex6["answer"] == "350 Ω", f"LED worked example: {ex6['answer']} (hand: (9 − 2) ÷ 0.02)")
+    # the study guide's LED colors match the bench's
+    import re as _re
+    js = open("static/circuit/js/components/led.js", encoding="utf-8").read()
+    bench_vf = dict((k, float(v)) for k, v in _re.findall(r"(\w+): (\d\.\d)", js.split("export const VF = {")[1].split("}")[0]))
+    from importlib import import_module
+    check(bench_vf == DC_PROBLEMS.LED_VF, f"LED forward voltages differ: bench {bench_vf}, study {DC_PROBLEMS.LED_VF}")
     ex3 = next(s for s in d["sections"] if s["id"] == "3")["learn"]["example"]
     check(ex3["answer"] == "6.00 V", f"loaded divider worked example: {ex3['answer']} (hand: 2k || 2k = 1k → 12 × 1k ÷ 2k)")
     check(all(s.get("learn") for s in d["sections"]), "every DC section has a Learn tab")

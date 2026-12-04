@@ -44,6 +44,23 @@ export const SHAPES = {
         + (c.id ? `<g data-hit="wiper" data-id="${String(c.id).replace(/"/g, '')}"><rect class="wiper-hit" x="${x - 16}" y="-34" width="32" height="32" rx="8"/></g>` : '');
     },
   },
+  led: {
+    // anode a on the left (the triangle's flat side, marked +), cathode k on the right (the bar).
+    // c.live is the last solve's { lit, brightness } (added by the board renderer); a burned LED gets an X.
+    pins: { a: [-40, 0], k: [40, 0] }, axis: 'x', hit: [-24, -28, 48, 48],
+    draw: (c) => {
+      const col = LED_CSS[c.params.color] || LED_CSS.red;
+      const live = c.live || {};
+      const burned = !!c.params.burned;
+      const lit = live.lit && !burned;
+      return (lit ? `<circle class="led-glow" r="26" fill="${col}" opacity="${(0.18 + 0.5 * Math.min(1, live.brightness || 0)).toFixed(2)}"/>` : '')
+        + '<path class="ink" d="M-40 0H-12M10 0H40"/>'
+        + `<path class="ink led-body${burned ? ' burned' : ''}" d="M-12 -12L10 0L-12 12Z" style="fill:${lit ? col : burned ? '#3a3a3a' : 'none'}"/>`
+        + '<path class="ink" d="M10 -12V12"/><path class="ink thin" d="M0 -15l7 -8M3 -23h4v4M8 -12l7 -8M11 -20h4v4"/>'
+        + '<path class="ink thin" d="M-33 -9h6M-30 -12v6"/>'
+        + (burned ? '<path class="ink burnt" d="M-15 -15L15 15M-15 15L15 -15"/>' : '');
+    },
+  },
   ground: {
     pins: { g: [0, -20] }, axis: 'y', hit: [-16, -10, 32, 24],
     draw: () => '<path class="ink" d="M0 -20V0M-14 0H14M-9 5H9M-4 10H4"/>',
@@ -55,6 +72,9 @@ export const SHAPES = {
 };
 
 export const shapeOf = (type) => SHAPES[type] || SHAPES.resistor;
+
+/** Display colors for each LED color (the solver uses only its forward voltage). */
+export const LED_CSS = { red: '#ff3b30', orange: '#ff9500', yellow: '#ffd60a', green: '#30d158', blue: '#0a84ff', white: '#f4f4f0' };
 
 /** Rotate a local offset by rot quarter-turns clockwise (screen coordinates, y down). */
 export function rotate([x, y], rot = 0) {

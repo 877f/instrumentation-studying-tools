@@ -16,7 +16,11 @@ import { analyzeBridge } from './core/bridge.js';
 import { analyzeDivider, findLoad } from './core/divider.js';
 import { thevenin } from './core/thevenin.js';
 import { potUse } from './core/pots.js';
-import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, gradeAnswer } from './views/tools.js';
+import { settleTrips } from './core/trips.js';
+import { ledResistor, seriesResistorOf } from './core/ledcalc.js';
+import { buildNetlist } from './core/netlist.js';
+import { VF, COLORS } from './components/led.js';
+import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, gradeAnswer } from './views/tools.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
@@ -36,6 +40,7 @@ const PALETTE = [
   { key: 'supply', label: 'DC supply', type: 'vsource', params: PRESETS.bench },
   { key: 'battery', label: 'Battery', type: 'vsource', params: PRESETS.battery9v, style: 'battery' },
   { key: 'pot', label: 'Pot', type: 'pot', hint: 'Place a potentiometer: drag its wiper arrow to turn it' },
+  { key: 'led', label: 'LED', type: 'led', hint: 'Place an LED: the triangle (+) side is the anode' },
   { key: 'switch', label: 'Switch', type: 'switch' },
   { key: 'ground', label: 'Ground', type: 'ground' },
 ];
@@ -64,6 +69,7 @@ const S = {
   thStep: null,                            // 1–5 while a Thevenin step is shown on the board
   thIn: null,                              // the last Thevenin input: terminals, attachments, analysis
   potSliding: false,                       // the inspector's wiper slider is being dragged (don't rebuild it)
+  ledCalc: { vs: null, if: null },         // the LED panel's calculator inputs (null: from the circuit)
   view: { x: -60, y: -40, scale: 1 },
   pending: null,                           // wire being drawn: { from: term, to: [x,y], fresh: junction id or null }
   probeDrag: null,
@@ -122,6 +128,7 @@ function commit(fn, { history = true } = {}) {
 function afterChange() {
   dropStaleProbes();
   checkFuse();
+  checkTrips();
   save();
   render();
 }
@@ -300,6 +307,13 @@ function checkFuse() {
   }
 }
 
+/** LEDs (and later fuses) past their limits burn out: latch it in their params, re-solve, say so. */
+function checkTrips() {
+  const meter = { ...S.meter, probes: { red: probeTerm('red'), black: probeTerm('black') } };
+  const s = settleTrips(S.circuit, (c) => measure(c, profile, meter).result, registry);
+  if (s.trips.length) toast(s.trips.map((t) => `${pretty(t.id)} ${t.verb}: ${t.reason}.`).join(' '));
+}
+
 function flash() {
   const card = $('meterCard');
   card.classList.remove('blowing');
@@ -369,6 +383,17 @@ function example(name) {
     add('ground', 100, 300, 0);
     w('V1.p', 'R1.a', 'vh'); w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('J1.j', 'R3.a', 'hv');
     w('R2.b', 'V1.n', 'hv'); w('R3.b', 'R2.b'); w('GND1.g', 'V1.n');
+  } else if (name === 'led' || name === 'led-burn') {
+    // 'led': 9 V → R1 470 Ω → a red LED: (9 − 2) ÷ 470 = 14.9 mA. 'led-burn': the same LED straight
+    // across a 9 V battery, with nothing to limit the current: it burns out the moment it's connected.
+    const burn = name === 'led-burn';
+    add('vsource', 100, 200, 0, burn ? { ...PRESETS.battery9v } : { ...PRESETS.bench, V: 9 }, burn ? { style: 'battery' } : {});
+    if (!burn) add('resistor', 200, 120, 0, { R: 470, Pmax: 0.25 });
+    add('led', 320, 200, 1, { color: 'red', Vf: VF.red, Irated: 0.02, Imax: 0.03, Vrmax: 5 });
+    add('ground', 100, 320, 0);
+    if (burn) w('V1.p', 'LED1.a', 'vh');
+    else { w('V1.p', 'R1.a', 'vh'); w('R1.b', 'LED1.a', 'hv'); }
+    w('LED1.k', 'V1.n', 'vh'); w('GND1.g', 'V1.n');
   } else if (name === 'pot-divider') {
     // 12 V across a 10 kΩ pot; the output is the wiper (J1). Halfway: 6 V. Probe J1 to ground and drag the wiper.
     add('vsource', 100, 200, 0, { ...PRESETS.bench });
@@ -545,6 +570,8 @@ function boardState(m, path, { passive = false, display = null } = {}) {
   }
   const blockInfo = new Map();
   for (const c of circuit.components) if (c.type === 'reqblock') blockInfo.set(c.id, { R: equivalentR(c.inner).R, solved: isSolved(c) });
+  // LEDs glow on the board from the live solve
+  for (const c of circuit.components) if (c.type === 'led' && result && result.ok && result.components[c.id]) blockInfo.set(c.id, result.components[c.id].extra);
   // Current and voltage drop on each resistor and block: always inside a block, and on the main
   // board while "Show values" is on. A block whose Req isn't checked yet shows "?" (they'd give Req away).
   let values = null;
@@ -754,6 +781,22 @@ function renderInspector(m) {
         ['Power', esc(short(cr.p, 'W'))]]) : ''}
       <p class="help small">Drag the wiper arrow on the board to turn it. Wire both ends across a supply and take the output from the wiper for a
         voltage divider; use one end and the wiper for a rheostat.</p>`;
+  } else if (c.type === 'led') {
+    const ex = cr && cr.extra;
+    body = `<label class="field"><span>Color</span><select data-led-color>${COLORS.map((k) => `<option value="${k}" ${k === p.color ? 'selected' : ''}>${
+      k} (about ${VF[k]} V)</option>`).join('')}</select></label>
+      ${field('Forward voltage (Vf)', 'Vf', short(p.Vf, 'V'), { unit: 'V', help: 'Set by the color; change it to match a datasheet.' })}
+      ${field('Rated current', 'Irated', short(p.Irated, 'A'), { unit: 'A' })}
+      ${field('Absolute maximum current', 'Imax', short(p.Imax, 'A'), { unit: 'A', help: 'Above this it burns out.' })}
+      ${field('Reverse voltage rating', 'Vrmax', short(p.Vrmax, 'V'), { unit: 'V', help: 'More than this backwards and it breaks down.' })}
+      ${p.burned ? `<div class="verdict stop"><span class="lamp stop"></span><div><b>Burned out</b><p>${p.burned === 'reversed'
+        ? 'Too much reverse voltage broke it down.' : 'Too much current cooked it.'} It's an open circuit now.</p></div></div>
+        <div class="row-btns"><button class="btn primary" data-act="led-replace">Replace LED</button></div>` : ''}
+      ${locked ? RESULT_LOCKED : ''}
+      ${ex && !p.burned ? liveRows([['State', ex.lit ? '<span class="lamp go"></span> lit' : 'dark'], ['Voltage across', esc(short(cr.v, 'V')), 'q-v'],
+        ['Current through', esc(short(Math.max(0, cr.i), 'A')), 'q-i']]) : ''}
+      <p class="help small">Polarity: the anode (+, the triangle’s flat side) goes toward the supply’s +, the cathode (the bar) toward −.
+        Press R twice to turn it around.</p>`;
   } else if (c.type === 'switch') {
     body = `<div class="row-btns"><button class="btn primary" data-act="toggle">${p.closed ? 'Open the switch' : 'Close the switch'}</button></div>
       <p class="help">It's ${p.closed ? 'closed (conducting)' : 'open (no connection)'}. Double-click it on the board to flip it.</p>
@@ -1013,11 +1056,31 @@ function thMarkers(inp) {
   }).join('');
 }
 
+/** The LED panel's numbers: the selected LED (or the first), its state, and the calculator. */
+function ledInput(m) {
+  const net = buildNetlist(S.circuit, registry);
+  const leds = net.comps.filter((c) => c.type === 'led' && !c.hidden);
+  if (!leds.length) return null;
+  const want = S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null;
+  const L = leds.find((c) => c.id === want) || leds[0];
+  const p = L.params;
+  const r = m.base.ok ? m.base.components[L.id] : null;
+  const supply = net.comps.find((c) => c.type === 'vsource' && !c.hidden);
+  const vs = S.ledCalc.vs ?? (supply ? Math.abs(supply.params.V) : 9);
+  const iF = S.ledCalc.if ?? p.Irated;
+  return {
+    id: L.id, color: p.color, Vf: p.Vf, Irated: p.Irated, Imax: p.Imax, burned: p.burned,
+    state: p.burned ? 'burned' : r && r.extra.lit ? 'lit' : 'dark', I: r ? Math.abs(r.i) : 0,
+    series: seriesResistorOf(net, L.id), vs, iF, calc: ledResistor(vs, p.Vf, iF),
+  };
+}
+
 function renderTools(m) {
   const ctx = { guessFirst: S.guessFirst, formulas: S.formulas, guesses: S.guesses, drafts: S.gdrafts, answers: new Map() };
   const hasSource = S.circuit.components.some((c) => c.type === 'vsource' || c.type === 'isource');
   const html = [
     dividerPanel(ctx, analyzeDivider(S.circuit, m.base, { registry })),
+    ledPanel(ctx, ledInput(m)),
     potPanel(ctx, potUse(S.circuit, m.base, S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null, { registry })),
     bridgePanel(ctx, analyzeBridge(S.circuit, m.base, { registry }), S.bridgeUnknown),
     S.thOpen && S.thIn ? theveninPanel(ctx, S.thIn, S.thStep) : hasSource ? theveninClosed() : '',
@@ -1406,6 +1469,22 @@ function act(name, el) {
     case 'guess-check':
       checkGuess(el.dataset.key);
       return;
+    case 'led-replace':
+      if (item && item.type === 'led') {
+        commit(() => { delete item.params.burned; });
+        if (!item.params.burned) toast('New LED in.');
+      }
+      return;
+    case 'led-set-r': {
+      const f = findGlobal(S.circuit, el.dataset.id);
+      const v = Number(el.dataset.value);
+      if (!f || f.item.type !== 'resistor' || !(v > 0)) return;
+      pushUndo();
+      f.item.params.R = v;
+      afterChange();
+      toast(`${el.dataset.id} set to ${formatEng(v, 'Ω')}.`);
+      return;
+    }
     case 'th-open':
       S.thOpen = true;
       render();
@@ -1498,7 +1577,7 @@ function onPanelChange(e) {
     const key = t.dataset.param;
     if (key === 'ilimit' && raw === '') { commit(() => { c.params.ilimit = null; }); return; }
     const v = parseEng(raw);
-    const bad = v === null || ((key === 'R' || key === 'ilimit') && !(v > 0)) || (key === 'r' && v < 0);
+    const bad = v === null || (['R', 'ilimit', 'Vf', 'Irated', 'Imax', 'Vrmax'].includes(key) && !(v > 0)) || (key === 'r' && v < 0);
     if (bad) {
       t.classList.add('bad');
       t.setCustomValidity('Use a number like 4.7k, 220 or 1M');
@@ -1510,6 +1589,8 @@ function onPanelChange(e) {
     if (t.value) commit(() => { c.params.R = Number(t.value); });
   } else if (t.matches('[data-param-select]')) {
     commit(() => { c.params[t.dataset.paramSelect] = Number(t.value); });
+  } else if (t.matches('[data-led-color]')) {
+    commit(() => { c.params.color = t.value; c.params.Vf = VF[t.value]; });
   } else if (t.matches('[data-pot-pos]')) {
     S.potSliding = false;
     c.params.pos = Number(t.value) / 100;
@@ -1569,6 +1650,7 @@ async function boot() {
       save();
     }
   }
+  checkTrips();          // an LED (or fuse) past its limit burns out as soon as the circuit appears
 
   for (const board of [$('board'), $('subBoard')]) {
     board.addEventListener('pointerdown', onBoardDown);
@@ -1619,6 +1701,12 @@ async function boot() {
   tools.addEventListener('change', (e) => {
     if (e.target.matches('[data-bridge-unknown]')) { S.bridgeUnknown = e.target.value; render(); }
     if (e.target.matches('[data-th-terms]')) { S.thTerms = e.target.value; S.thStep = null; render(); }
+    if (e.target.matches('[data-led-calc]')) {
+      const v = parseEng(e.target.value);
+      if (v === null || !(v > 0)) { e.target.classList.add('bad'); return; }
+      S.ledCalc[e.target.dataset.ledCalc] = v;
+      render();
+    }
   });
   $('shareBtn').onclick = share;
   $('clearBtn').onclick = clearBoard;

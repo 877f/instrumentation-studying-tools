@@ -21,6 +21,7 @@ export function valueLabel(c) {
     case 'isource': return short(p.I, 'A');
     case 'switch': return p.closed ? 'closed' : 'open';
     case 'pot': return `${short(p.R, 'Ω')} · ${Math.round((p.pos ?? 0.5) * 100)}%`;
+    case 'led': return p.burned ? 'burned out' : `${p.color} · ${short(p.Vf, 'V')}`;
     default: return '';
   }
 }
@@ -289,7 +290,7 @@ function partSVG(c, { sel, hl, info, vals, oneLine }) {
   return `<g class="${cls}" data-hit="comp" data-id="${esc(c.id)}">
     <g transform="translate(${x} ${y}) rotate(${rot * 90})">
       <rect class="part-hit" x="${hx - 4}" y="${hy - 4}" width="${hw + 8}" height="${hh + 8}" rx="6"/>
-      ${c.thShort ? '<path class="ink" d="M0 -40V40"/>' : s.draw(c)}
+      ${c.thShort ? '<path class="ink" d="M0 -40V40"/>' : s.draw(c.type === 'led' && info ? { ...c, live: info } : c)}
     </g>
     ${VALUED.has(c.type) ? valuedLabels(c, val, vals, oneLine) : showLabels ? `<text class="pname" x="${lab.name[0]}" y="${lab.name[1]}" text-anchor="${lab.name[2]}">${esc(c.id)}</text>
     <text class="pval ${val.cls}" x="${lab.value[0]}" y="${lab.value[1]}" text-anchor="${lab.value[2]}">${esc(val.text)}</text>` : ''}
