@@ -47,6 +47,9 @@ QUANTITIES = {
                        "minute": 1 / 60, "minutes": 1 / 60, "s": 1 / 3600, "sec": 1 / 3600, "secs": 1 / 3600,
                        "second": 1 / 3600, "seconds": 1 / 3600}, prefixable=False),
     "percent": Quantity("efficiency", "%", "percent (%)", {"%": 1, "percent": 1, "pct": 1}, prefixable=False),
+    # DC Circuits study guide: an RTD's temperature. Bare "C" stays coulombs, so the answer box says to type °C.
+    "temperature": Quantity("temperature", "°C", "degrees Celsius (°C)",
+                            {"°c": 1, "°": 1, "degc": 1, "deg c": 1, "deg": 1, "degrees": 1, "celsius": 1}, prefixable=False),
     "cost": Quantity("cost", "$", "dollars ($)",
                      {"$": 1, "dollar": 1, "dollars": 1, "usd": 1, "¢": 0.01, "c": 0.01, "ct": 0.01, "cts": 0.01,
                       "cent": 0.01, "cents": 0.01}, prefixable=False),

@@ -168,6 +168,8 @@ A DC circuit builder and multimeter trainer at `/tools/circuit`. It runs entirel
 
 **Capacitors** (the Capacitor tool) are solved at DC steady state: once charged, no current flows, so a capacitor is an open circuit holding whatever voltage the circuit puts across it. The Capacitor · RC panel shows how it gets there: the resistance it charges through and the voltage it charges toward (the Thevenin equivalent at its pins, so it works with any resistors around it), τ = R × C, a charge and discharge graph with 1 τ to 5 τ marked, and the voltage at any time you type. Full AC support is planned; the code notes where it plugs in. Examples → RC charging.
 
+**Transducers**: the RTD tool is a Pt100 (R = R0 × (1 + 0.00385 × T)) and the Strain gauge tool is a 120 Ω foil gauge (R = R0 × (1 + 2 × ε)). Slide the temperature or the strain in its settings. Both count as bridge arms, and a Transducer panel shows the input, the resistance and the bridge output. Examples → Strain gauge in a quarter bridge / RTD (Pt100) in a bridge.
+
 **Tool panels** appear under the meter when the circuit calls for one. Tick **This is the load** on a resistor (it gets a LOAD tag; one per circuit) and the **Loaded divider** panel shows the output with and without the load, the bleeder, load and total currents, and a table of other load values (Examples → Loaded divider with bleeder). The **Thevenin equivalent** card (Open it under the meter) works on any circuit: pick the load's two ends or the two probe points as A and B, and it walks through removing the load, the open-circuit voltage V_th, shorting the sources, R_th, and the equivalent circuit with the load put back, checked against the full circuit. Tap a step number to see that step on the board (the load faded, the supply drawn as a short). Examples → Thevenin has a 24 V circuit that works out to 18 V and 4 kΩ. The **Wheatstone bridge** panel (Examples → Wheatstone bridge, or any bridge you draw) shows the four arms, the two ratios, whether it's balanced, the output voltage, and any one resistor solved for balance, with a button to set it. **Let me guess first** (top bar) hides those answers behind a box with Check and Show me, so you work them out first; it's off until you press it. Show formulas adds each answer's formula with the numbers plugged in.
 
 ## Study guide: DC Circuits & Components
@@ -184,8 +186,9 @@ Topics from the Instrumentation, Automation & Robotics class, at `/#/study/dc-ci
 | 6 · LEDs | The series resistor; the current with a given resistor; the resistor's power |
 | 7 · Fuses | The current through a fuse; the current when a part shorts; sizing a fuse at 125 % |
 | 8 · Capacitors and RC | τ = RC; the voltage while charging and discharging; the time to charge fully (5 τ) |
+| 9 · Transducers | An RTD's resistance at a temperature and its temperature from a reading (in °C); a strain gauge's ΔR; a quarter bridge's output |
 
-Coming next, in this order: transducers, then jumpers, wire colors and the resistor color code.
+Coming next: jumpers, wire colors and the resistor color code.
 
 Each section opens on **Learn**: a plain-English explanation, the key formulas, one worked example, and a button that opens the matching circuit on the Circuit Bench. **Practice**, **Formulas** and **Cards** work like Geometry's. The worked example is solved by the same code that grades Practice, so its numbers can't drift from the answer key.
 
@@ -200,6 +203,8 @@ Choices I made:
 - **1 % tolerance**, like the problem sets, rather than Geometry's 0.5 %.
 - **Sections are numbered in the order they're added**, most useful first, not in textbook order.
 - **A Basics section** was added so Ohm's law, power, series/parallel and the dividers have a topic to link to from the formula page.
+- **RTDs** use the linear Pt100 formula taught in class, α = 0.00385 per °C. Real platinum curves slightly above about 100 °C.
+- **Temperature answers** are in °C; type `50`, `50 °C` or `50 deg C`. A bare `C` is read as coulombs, so the message says to use °C.
 - **Fuse sizing** uses the common rule of 125 % of the normal current, then the next standard rating up.
 - **A bench fuse** has a small resistance, 0.1 V ÷ its rating (0.1 Ω for 1 A), like a real glass fuse, so the meter reads a little less current than the hand calculation (745 mA instead of 750 mA in the example).
 - **Practice numbers** use standard E12 resistor values, supplies from 5 V to 48 V and currents from 1 mA to 100 mA. Ohm's-law voltage answers stay at or under 50 V.

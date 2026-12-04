@@ -387,6 +387,11 @@ select.tbtn option { color: #17191b; }
 .rcgraph .ax { font: 600 11px var(--f-mono); fill: var(--ink-muted); }
 .rcgraph .ax.v, .rcgraph .ax.pct { fill: var(--c-v); }
 
+/* transducers */
+.board .sym-t { font: italic 700 12px var(--f-sans); fill: var(--board-ink); stroke: none; }
+.board .gauge-box { fill: none; stroke-dasharray: 4 3; opacity: .7; }
+.tool svg .sym-t { font: italic 700 22px var(--f-sans); fill: currentColor; stroke: none; }
+
 /* Thevenin */
 .thsteps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
 .thsteps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; font-size: 14px; line-height: 1.45; }

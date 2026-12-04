@@ -72,6 +72,18 @@ export const SHAPES = {
     pins: { a: [-40, 0], b: [40, 0] }, axis: 'x', hit: [-22, -20, 44, 40],
     draw: () => '<path class="ink" d="M-40 0H-6M6 0H40"/><path class="ink plate" d="M-6 -16V16M6 -16V16"/>',
   },
+  rtd: {
+    // a resistor with the diagonal "varies with" line and a temperature mark
+    pins: { a: [-40, 0], b: [40, 0] }, axis: 'x', hit: [-30, -18, 60, 36],
+    draw: () => '<path class="ink" d="M-40 0H-24l4-8 8 16 8-16 8 16 8-16 8 16 4-8H40"/><path class="ink thin" d="M-18 14L16 -14H24"/>'
+      + '<text class="sym-t" x="20" y="-18">t°</text>',
+  },
+  gauge: {
+    // a foil grid: the zigzag inside a dashed outline, with ε for strain
+    pins: { a: [-40, 0], b: [40, 0] }, axis: 'x', hit: [-30, -18, 60, 36],
+    draw: () => '<rect class="ink thin gauge-box" x="-28" y="-13" width="56" height="26" rx="3"/>'
+      + '<path class="ink" d="M-40 0H-24l4-8 8 16 8-16 8 16 8-16 8 16 4-8H40"/><text class="sym-t" x="20" y="-17">ε</text>',
+  },
   ground: {
     pins: { g: [0, -20] }, axis: 'y', hit: [-16, -10, 32, 24],
     draw: () => '<path class="ink" d="M0 -20V0M-14 0H14M-9 5H9M-4 10H4"/>',

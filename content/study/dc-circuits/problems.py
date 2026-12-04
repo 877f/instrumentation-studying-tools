@@ -14,6 +14,7 @@ Sections are numbered in the order the topics were added to the site:
   6  LEDs: the series resistor, the current with a given resistor, the resistor's power
   7  Fuses: the current through a fuse, the fault current when part of the load shorts, fuse sizing
   8  Capacitors and RC: τ = RC, charging and discharging voltages, the time to charge fully
+  9  Transducers: an RTD's resistance and temperature, a strain gauge's ΔR, a quarter bridge's output
 """
 import math
 
@@ -941,6 +942,122 @@ def rcv_valid(p):
     return rc_valid(p, "vs", "n") and num(p, "vs", 0.1, 1000) > 0 and p["n"] in TAUS
 
 
+# ====================================================================== 9. Transducers
+# Match the bench (static/circuit/js/components/transducers.js): R = R0(1 + αT), R = R0(1 + GF × ε).
+
+ALPHA = 0.00385
+
+
+def rtd_name(r0):
+    return f"Pt{round(r0)} RTD ({R(r0)} at 0 °C, α {ALPHA} per °C)"
+
+
+def rtdr_gen(rng):
+    return {"r0": rng.choice((100, 1000)), "t": rng.choice([x for x in range(-40, 255, 5) if abs(x) >= 10])}
+
+
+def rtdr_valid(p):
+    keys(p, "r0", "t")
+    num(p, "r0", 1, 1e5), num(p, "t", -200, 850)
+    return True
+
+
+def rtdr_view(p):
+    return {"text": f"A {rtd_name(p['r0'])} is at {p['t']} °C. What is its resistance?",
+            "hint": "Each degree changes the resistance by the coefficient times the 0 °C resistance. Start from the 0 °C value."}
+
+
+def rtdr_solve(p):
+    r = p["r0"] * (1 + ALPHA * p["t"])
+    return Solution(Elec(r, "resistance", slips=[(p["r0"] * ALPHA * p["t"], "That's only the change. Add it to the 0 °C resistance.")]),
+                    ["R_T = R_0 × (1 + α × T)",
+                     f"R_T = {R(p['r0'])} × (1 + {ALPHA} × {p['t']})",
+                     f"R_T = {R(p['r0'])} × {fmt_num(1 + ALPHA * p['t'], 5)}",
+                     f"R_T = {eng3(r, 'Ω')}"],
+                    [f"Unrounded it's {eng(r, 'Ω', 6)}: RTD work usually keeps more figures, since 1 °C is only {eng(p['r0'] * ALPHA, 'Ω')}."])
+
+
+def rtdt_gen(rng):
+    p = rtdr_gen(rng)
+    return {"r0": p["r0"], "r": round(p["r0"] * (1 + ALPHA * p["t"]), 2)}
+
+
+def rtdt_valid(p):
+    keys(p, "r0", "r")
+    num(p, "r0", 1, 1e5), num(p, "r", 0.01, 1e6)
+    return abs(rtdt_temp(p)) >= 1
+
+
+def rtdt_temp(p):
+    return (p["r"] / p["r0"] - 1) / ALPHA
+
+
+def rtdt_view(p):
+    return {"text": f"A {rtd_name(p['r0'])} reads {eng(p['r'], 'Ω', 6)} on the ohmmeter. What temperature is it at?",
+            "hint": "Work backward: how far is the reading from the 0 °C resistance, as a fraction of it? Then divide by the coefficient."}
+
+
+def rtdt_solve(p):
+    t = rtdt_temp(p)
+    ans = Elec(t, "temperature", signed=True)
+    return Solution(ans,
+                    ["Solve R_T = R_0 × (1 + α × T) for T: T = (R_T ÷ R_0 − 1) ÷ α",
+                     f"T = ({eng(p['r'], 'Ω', 6)} ÷ {R(p['r0'])} − 1) ÷ {ALPHA}",
+                     f"T = {fmt_num(p['r'] / p['r0'] - 1, 5)} ÷ {ALPHA}",
+                     f"T = {ans.shown()}"])
+
+
+def sg_gen(rng, **extra):
+    return {"r0": rng.choice((120, 350)), "gf": rng.choice((2.0, 2.1)),
+            "ue": rng.choice([u for u in range(-2500, 2550, 50) if abs(u) >= 100]), **extra}
+
+
+def sg_valid(p, *more):
+    keys(p, "r0", "gf", "ue", *more)
+    num(p, "r0", 1, 1e5), num(p, "gf", 0.1, 10), num(p, "ue", -50000, 50000)
+    return p["ue"] != 0
+
+
+def sg_name(p):
+    return f"{R(p['r0'])} strain gauge (gauge factor {p['gf']:.1f})"
+
+
+def sgdr_view(p):
+    how = "stretched" if p["ue"] > 0 else "squeezed"
+    return {"text": f"A {sg_name(p)} is {how} to {p['ue']:+d} µε. By how much does its resistance change?",
+            "hint": "The fractional change in resistance is the gauge factor times the strain. A microstrain is one millionth."}
+
+
+def sgdr_solve(p):
+    dr = p["r0"] * p["gf"] * p["ue"] * 1e-6
+    return Solution(Elec(dr, "resistance", signed=True),
+                    ["ΔR = R_0 × GF × ε",
+                     f"ΔR = {R(p['r0'])} × {p['gf']:.1f} × {p['ue']} × 10^-6",
+                     f"ΔR = {eng3(dr, 'Ω')}"],
+                    [f"So it reads {eng(p['r0'] + dr, 'Ω', 6)}: a change far too small to see on its own, which is why gauges go in a bridge."])
+
+
+def sgo_view(p):
+    how = "stretched" if p["ue"] > 0 else "squeezed"
+    return {"text": f"A quarter bridge runs from {V(p['vs'])}: three fixed {R(p['r0'])} arms and a {sg_name(p)} as the bottom-right "
+                    f"arm. The gauge is {how} to {p['ue']:+d} µε. What does the bridge output read, with the red lead on the left "
+                    "midpoint and the black lead on the right?",
+            "hint": "Find the gauge's new resistance. Each leg is a divider: work out both midpoints from the bottom rail, then subtract right from left."}
+
+
+def sgo_solve(p):
+    rg = p["r0"] * (1 + p["gf"] * p["ue"] * 1e-6)
+    va, vb = p["vs"] / 2, p["vs"] * rg / (p["r0"] + rg)
+    out = va - vb
+    return Solution(Elec(out, "voltage", signed=True),
+                    [f"Gauge: R = R_0 × (1 + GF × ε) = {R(p['r0'])} × (1 + {p['gf']:.1f} × {p['ue']} × 10^-6) = {eng(rg, 'Ω', 6)}",
+                     f"Left midpoint (two equal arms): V_A = V_s ÷ 2 = {mid(va, 'V')}",
+                     f"Right midpoint: V_B = V_s × R_gauge ÷ (R_0 + R_gauge) = {eng(vb, 'V', 6)}",
+                     f"V_out = V_A − V_B = {eng3(out, 'V')}"],
+                    [f"The quarter-bridge shortcut, V_s × GF × ε ÷ 4, gives {eng3(p['vs'] * p['gf'] * abs(p['ue']) * 1e-6 / 4, 'V')} in size: close, "
+                     "because the change is tiny."])
+
+
 TYPES = [
     Type("ohm", "1", "Ohm's law: find I, R or V", ohm_gen, ohm_valid, ohm_view, ohm_solve),
     Type("power", "1", "Power from two of V, I and R", power_gen, power_valid, power_view, power_solve),
@@ -981,6 +1098,11 @@ TYPES = [
     Type("rc_discharge", "8", "RC: the voltage while discharging", lambda rng: rc_gen(rng, vs=rng.choice(SUPPLIES), n=rng.choice(TAUS)),
          rcv_valid, dis_view, dis_solve),
     Type("rc_full", "8", "RC: the time to charge fully", rc_gen, rc_valid, full_view, full_solve),
+    Type("rtd_r", "9", "RTD: resistance at a temperature", rtdr_gen, rtdr_valid, rtdr_view, rtdr_solve),
+    Type("rtd_t", "9", "RTD: temperature from a reading", rtdt_gen, rtdt_valid, rtdt_view, rtdt_solve),
+    Type("sg_dr", "9", "Strain gauge: the change in resistance", sg_gen, sg_valid, sgdr_view, sgdr_solve),
+    Type("sg_out", "9", "Strain gauge: a quarter bridge's output", lambda rng: sg_gen(rng, vs=rng.choice((2.5, 5, 10))),
+         lambda p: sg_valid(p, "vs") and num(p, "vs", 0.1, 100) > 0, sgo_view, sgo_solve),
 ]
 
 

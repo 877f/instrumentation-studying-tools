@@ -24,6 +24,8 @@ export function valueLabel(c) {
     case 'led': return p.burned ? 'burned out' : `${p.color} · ${short(p.Vf, 'V')}`;
     case 'fuse': return `${short(p.rating, 'A')}${p.blown ? ' · blown' : ''}`;
     case 'capacitor': return short(p.C, 'F');
+    case 'rtd': return `${short(p.R0 * (1 + p.alpha * p.T), 'Ω')} · ${+p.T.toFixed(1)} °C`;
+    case 'gauge': return `${short(p.R0, 'Ω')} · ${Math.round(p.ue)} µε`;
     default: return '';
   }
 }

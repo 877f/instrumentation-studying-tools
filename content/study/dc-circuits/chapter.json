@@ -60,6 +60,14 @@
       {"id": "fuse-size", "section": "7", "name": "Sizing a fuse", "formula": "rating ≥ 1.25 × I_normal\nthen the next standard rating up",
        "note": "A common rule. Too small blows in normal use; too big doesn't protect the wiring."}
     ]},
+    {"title": "Transducers", "items": [
+      {"id": "rtd", "section": "9", "name": "RTD resistance", "formula": "R_T = R_0 × (1 + α × T)\nT = (R_T ÷ R_0 − 1) ÷ α",
+       "where": "R_0 the resistance at 0 °C (Pt100: 100 Ω), α = 0.00385 per °C for platinum, T in °C"},
+      {"id": "gauge", "section": "9", "name": "Strain gauge", "formula": "ΔR = R_0 × GF × ε\nR = R_0 + ΔR",
+       "where": "GF the gauge factor (about 2), ε the strain (1 µε = 10^-6)"},
+      {"id": "quarter", "section": "9", "name": "Quarter bridge (estimate)", "formula": "|V_out| ≈ V_s × GF × ε ÷ 4",
+       "note": "Three fixed arms equal to the gauge's R_0. Close for small strains; the bridge formula is exact."}
+    ]},
     {"title": "Parts", "items": [
       {"id": "led", "section": "6", "name": "LED series resistor", "formula": "R = (V_s − V_f) ÷ I_f\nP_R = I_f² × R",
        "where": "V_f the LED's forward voltage, I_f the LED current you want",
@@ -248,6 +256,29 @@
         {"front": "Fully charged", "back": "After 5 τ (99.3 %)"},
         {"front": "Charging voltage", "back": "v_C = V_s × (1 − e^(−t ÷ τ))"},
         {"front": "Discharging voltage", "back": "v_C = V_0 × e^(−t ÷ τ)"}
+      ]
+    },
+    {
+      "id": "9",
+      "title": "Transducers",
+      "topics": "What a transducer is · RTDs and temperature · strain gauges and microstrain · pairing a sensor with a bridge",
+      "learn": {
+        "explain": [
+          "A transducer turns one kind of energy or quantity into another. In instrumentation that usually means a physical quantity, like temperature, force or pressure, into an electrical signal. A sensor is the input side; a speaker or a motor is a transducer going the other way.",
+          "The simplest are resistive: the input changes a resistance. An RTD (resistance temperature detector) is a platinum element whose resistance rises with temperature. A Pt100 is 100 Ω at 0 °C and rises about 0.385 Ω per °C: R_T = R_0 × (1 + α × T) with α = 0.00385.",
+          "A strain gauge is a thin foil grid glued to a part. When the part stretches, the foil gets longer and thinner and its resistance rises; squeezed, it falls. The change is tiny: ΔR = R_0 × GF × ε, where the gauge factor GF is about 2 and strain ε is in millionths (microstrain, µε). 1000 µε on a 120 Ω gauge is only 0.24 Ω.",
+          "Changes that small are hard to read directly, so sensors go in a Wheatstone bridge. With three fixed arms equal to the sensor's base resistance, the bridge balances at zero input and outputs a small voltage that follows the input. For a strain gauge that's about V_s × GF × ε ÷ 4, a few millivolts, which an amplifier then boosts."
+        ],
+        "example": {"type": "sg_out", "params": {"r0": 120, "gf": 2.0, "ue": 1000, "vs": 10}, "title": "A strain gauge at +1000 µε in a 10 V quarter bridge"},
+        "bench": {"label": "Open the strain-gauge bridge on the bench", "href": "/tools/circuit/bench#ex=bridge-sg"}
+      },
+      "flashcards": [
+        {"front": "Transducer", "back": "Turns one quantity into another, such as temperature into resistance"},
+        {"front": "RTD resistance", "back": "R_T = R_0 × (1 + α × T); Pt100 is 100 Ω at 0 °C, α = 0.00385"},
+        {"front": "Pt100 change per °C", "back": "About 0.385 Ω"},
+        {"front": "Strain gauge resistance change", "back": "ΔR = R_0 × GF × ε, GF about 2"},
+        {"front": "Microstrain (µε)", "back": "One millionth of a unit of length per unit length"},
+        {"front": "Why sensors go in a bridge", "back": "It balances at zero input and turns a tiny ΔR into a measurable output voltage"}
       ]
     }
   ]

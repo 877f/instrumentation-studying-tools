@@ -131,6 +131,9 @@ def pick_letters(rng, n, pool="ABCDEFGHJKLMNPRSTUVWXYZ"):
 
 def _shape(a):
     """What the answer box needs to know: never the answer itself."""
+    if isinstance(a, Elec) and a.quantity == "temperature":
+        return {"kind": "number", "placeholder": "Temperature in °C", "unit": "°C", "keys": [["−", "-"], ["°C", " °C"]],
+                "formats": "Type °C or leave the unit off · it can be negative · within 1 %"}
     if isinstance(a, Elec):
         u = a.unit
         return {"kind": "number", "placeholder": f"{a.label.capitalize()} in {u}", "unit": u,

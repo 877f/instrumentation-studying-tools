@@ -13,6 +13,7 @@ from core.grader import ASCII_PREFIX, close, parse
 from core.units import ENG_PREFIX, PREFIX_CHARS, QUANTITIES
 
 TOL = 0.01
+NO_PREFIX = {"temperature"}     # 50.0 °C, never "50.0 m°C" style prefixes
 
 
 def eng(x, unit, sig=3):
@@ -48,6 +49,8 @@ class Elec:
         self.signed = signed
 
     def shown(self):
+        if self.quantity in NO_PREFIX:
+            return fmt_sf(self.value, self.unit, prefix=False) if self.value else f"0 {self.unit}"
         return eng3(self.value, self.unit)
 
     def number(self):

@@ -22,7 +22,7 @@ import { buildNetlist } from './core/netlist.js';
 import { VF, COLORS } from './components/led.js';
 import { RATINGS as FUSE_RATINGS } from './components/fuse.js';
 import { analyzeRC } from './core/rc.js';
-import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, fusePanel, rcPanel, gradeAnswer } from './views/tools.js';
+import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, fusePanel, rcPanel, transducerPanel, gradeAnswer } from './views/tools.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
@@ -45,6 +45,8 @@ const PALETTE = [
   { key: 'led', label: 'LED', type: 'led', hint: 'Place an LED: the triangle (+) side is the anode' },
   { key: 'fuse', label: 'Fuse', type: 'fuse', hint: 'Place a fuse: it blows open when the current passes its rating' },
   { key: 'capacitor', label: 'Capacitor', type: 'capacitor', hint: 'Place a capacitor: open at DC once charged; the RC panel shows the charge' },
+  { key: 'rtd', label: 'RTD', type: 'rtd', hint: 'Place an RTD: a Pt100 temperature sensor whose resistance rises with temperature' },
+  { key: 'gauge', label: 'Strain gauge', type: 'gauge', hint: 'Place a strain gauge: its resistance changes with strain' },
   { key: 'switch', label: 'Switch', type: 'switch' },
   { key: 'ground', label: 'Ground', type: 'ground' },
 ];
@@ -393,6 +395,24 @@ function example(name) {
     add('ground', 100, 300, 0);
     w('V1.p', 'R1.a', 'vh'); w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('J1.j', 'R3.a', 'hv');
     w('R2.b', 'V1.n', 'hv'); w('R3.b', 'R2.b'); w('GND1.g', 'V1.n');
+  } else if (name === 'bridge-sg' || name === 'rtd') {
+    // Quarter bridges: three fixed arms equal to the sensor's base resistance, the sensor at R4.
+    // Strain gauge: 10 V, 120 Ω arms, the gauge at +500 µε → about −2.5 mV (V × GF × ε ÷ 4).
+    // RTD: 5 V, 100 Ω arms, a Pt100 at 25 °C (109.6 Ω) → about −115 mV. Both balance at zero input.
+    const sg = name === 'bridge-sg';
+    const R = sg ? 120 : 100;
+    add('vsource', 80, 200, 0, { ...PRESETS.bench, V: sg ? 10 : 5 });
+    add('resistor', 240, 140, 1, { R, Pmax: 0.25 });
+    add('resistor', 240, 260, 1, { R, Pmax: 0.25 });
+    add('resistor', 400, 140, 1, { R, Pmax: 0.25 });
+    add(sg ? 'gauge' : 'rtd', 400, 260, 1, sg ? { R0: 120, GF: 2, ue: 500 } : { R0: 100, alpha: 0.00385, T: 25 });
+    const id = sg ? 'SG1' : 'RTD1';
+    add('junction', 240, 200, 0);
+    add('junction', 400, 200, 0);
+    add('ground', 80, 360, 0);
+    w('V1.p', 'R1.a', 'vh'); w('R1.a', 'R3.a');
+    w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('R3.b', 'J2.j'); w('J2.j', `${id}.a`);
+    w('R2.b', 'V1.n', 'hv'); w(`${id}.b`, 'R2.b'); w('GND1.g', 'V1.n');
   } else if (name === 'rc') {
     // 12 V → R1 10 kΩ → C1 100 µF to ground: τ = 10k × 100µ = 1 s. Steady state: 12 V across C1, no current.
     add('vsource', 100, 200, 0, { ...PRESETS.bench });
@@ -724,9 +744,9 @@ function liveRows(rows) {
 function renderInspector(m) {
   const el = $('inspector');
   const item = findSel();
-  if (S.potSliding && item && item.type === 'pot') {   // keep the slider under the finger; just update its readout
+  if (S.potSliding && item && ['pot', 'rtd', 'gauge'].includes(item.type)) {   // keep the slider under the finger; update its readout
     const out = $('potReadout');
-    if (out) out.textContent = potReadout(item);
+    if (out) out.textContent = item.type === 'pot' ? potReadout(item) : tdReadout(item);
     return;
   }
   const r = scoped(m.result, pre());
@@ -849,6 +869,19 @@ function renderInspector(m) {
         ['Charge Q = C × V', esc(short(Math.abs(ex.Q), 'C'))], ['Energy stored', esc(short(ex.E, 'J'))]]) : ''}
       <p class="help small">The bench solves DC steady state: after it has charged, no current flows through a capacitor, so it acts as an
         open circuit. The RC panel shows the charge on the way there.</p>`;
+  } else if (c.type === 'rtd' || c.type === 'gauge') {
+    const rtd = c.type === 'rtd';
+    const [key, lo, hi, step, unit] = rtd ? ['T', -50, 300, 1, '°C'] : ['ue', -3000, 3000, 10, 'µε'];
+    body = `<label class="field"><span>${rtd ? 'Temperature' : 'Strain (+ stretched, − squeezed)'}</span>
+        <input type="range" class="slider" min="${lo}" max="${hi}" step="${step}" value="${p[key]}" data-slide="${key}" aria-label="${rtd ? 'Temperature' : 'Strain'}">
+        <small id="potReadout">${esc(tdReadout(c))}</small></label>
+      ${field(rtd ? 'Temperature (°C)' : 'Strain in microstrain', key, String(+p[key].toFixed(2)), { unit, help: rtd ? '' : '1 microstrain (µε) is a millionth' })}
+      ${field(rtd ? 'Resistance at 0 °C (R0)' : 'Unstrained resistance (R0)', 'R0', short(p.R0, 'Ω'), { unit: 'Ω', help: rtd ? 'Pt100: 100 Ω; Pt1000: 1 kΩ' : '120 Ω and 350 Ω are common' })}
+      ${rtd ? field('Temperature coefficient α (per °C)', 'alpha', String(p.alpha), { help: 'Platinum: 0.00385' })
+    : field('Gauge factor GF', 'GF', String(p.GF), { help: 'Foil gauges are about 2' })}
+      ${locked ? RESULT_LOCKED : ''}
+      ${cr ? liveRows([['Resistance', esc(formatEng(cr.extra.R, 'Ω', 5)), 'q-r'], ['Voltage across', esc(short(Math.abs(cr.v), 'V')), 'q-v'],
+        ['Current through', esc(short(Math.abs(cr.i), 'A')), 'q-i']]) : ''}`;
   } else if (c.type === 'switch') {
     body = `<div class="row-btns"><button class="btn primary" data-act="toggle">${p.closed ? 'Open the switch' : 'Close the switch'}</button></div>
       <p class="help">It's ${p.closed ? 'closed (conducting)' : 'open (no connection)'}. Double-click it on the board to flip it.</p>
@@ -1014,6 +1047,12 @@ function renderMeter(m) {
     </div>`;
 }
 
+function tdReadout(c) {
+  const p = c.params;
+  return c.type === 'rtd' ? `${+p.T.toFixed(1)} °C → ${formatEng(p.R0 * (1 + p.alpha * p.T), 'Ω', 5)}`
+    : `${Math.round(p.ue)} µε → ${formatEng(p.R0 * (1 + p.GF * p.ue * 1e-6), 'Ω', 5)}`;
+}
+
 function potReadout(c) {
   const { R, pos } = c.params;
   return `${Math.round(pos * 100)} % from end a · a–w ${short(R * pos, 'Ω')} · w–b ${short(R * (1 - pos), 'Ω')}`;
@@ -1108,6 +1147,22 @@ function thMarkers(inp) {
   }).join('');
 }
 
+function transducerInput(m) {
+  const net = buildNetlist(S.circuit, registry);
+  const tds = net.comps.filter((c) => (c.type === 'rtd' || c.type === 'gauge') && !c.hidden);
+  if (!tds.length) return null;
+  const want = S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null;
+  const T = tds.find((c) => c.id === want) || tds[0];
+  const R = T.def.resistance(T.params);
+  const br = analyzeBridge(S.circuit, m.base, { registry });
+  let bridge = null;
+  if (br && Object.values(br.roles).includes(T.id)) {
+    const others = Object.entries(br.roles).filter(([, id]) => id !== T.id).map(([role]) => br.R[role]);
+    bridge = { output: br.output, Vs: br.Vs, quarter: others.every((x) => Math.abs(x - T.params.R0) <= 1e-3 * T.params.R0) };
+  }
+  return { id: T.id, type: T.type, p: T.params, R, bridge };
+}
+
 function fuseInput(m) {
   if (!m.base.ok) return null;
   return Object.values(m.base.components).filter((r) => r.type === 'fuse')
@@ -1142,6 +1197,7 @@ function renderTools(m) {
     ledPanel(ctx, ledInput(m)),
     fusePanel(ctx, fuseInput(m)),
     rcPanel(ctx, analyzeRC(S.circuit, S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null, { registry }), S.rcT),
+    transducerPanel(ctx, transducerInput(m)),
     potPanel(ctx, potUse(S.circuit, m.base, S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null, { registry })),
     bridgePanel(ctx, analyzeBridge(S.circuit, m.base, { registry }), S.bridgeUnknown),
     S.thOpen && S.thIn ? theveninPanel(ctx, S.thIn, S.thStep) : hasSource ? theveninClosed() : '',
@@ -1645,7 +1701,7 @@ function onPanelChange(e) {
     const key = t.dataset.param;
     if (key === 'ilimit' && raw === '') { commit(() => { c.params.ilimit = null; }); return; }
     const v = parseEng(raw);
-    const bad = v === null || (['R', 'ilimit', 'Vf', 'Irated', 'Imax', 'Vrmax', 'C'].includes(key) && !(v > 0)) || (key === 'r' && v < 0);
+    const bad = v === null || (['R', 'ilimit', 'Vf', 'Irated', 'Imax', 'Vrmax', 'C', 'R0', 'alpha', 'GF'].includes(key) && !(v > 0)) || (key === 'r' && v < 0);
     if (bad) {
       t.classList.add('bad');
       t.setCustomValidity('Use a number like 4.7k, 220 or 1M');
@@ -1662,6 +1718,10 @@ function onPanelChange(e) {
   } else if (t.matches('[data-pot-pos]')) {
     S.potSliding = false;
     c.params.pos = Number(t.value) / 100;
+    afterChange();
+  } else if (t.matches('[data-slide]')) {
+    S.potSliding = false;
+    c.params[t.dataset.slide] = Number(t.value);
     afterChange();
   } else if (t.matches('[data-load]')) {
     const on = t.checked;
@@ -1741,6 +1801,13 @@ async function boot() {
     });
     $(id).addEventListener('input', (e) => {
       if (e.target.matches('input.num')) { e.target.classList.remove('bad'); e.target.setCustomValidity(''); }
+      if (e.target.matches('[data-slide]')) {            // an RTD's temperature or a gauge's strain, live while sliding
+        const c = findSel();
+        if (!c || !['rtd', 'gauge'].includes(c.type)) return;
+        if (!S.potSliding) { S.potSliding = true; pushUndo(); }
+        c.params[e.target.dataset.slide] = Number(e.target.value);
+        render();
+      }
       if (e.target.matches('[data-pot-pos]')) {          // live while sliding: the board, meter and panels follow
         const c = findSel();
         if (!c || c.type !== 'pot') return;

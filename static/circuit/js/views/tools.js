@@ -71,7 +71,7 @@ export function bridgePanel(ctx, a, unknown = 'R4') {
   if (!a) return '';
   const { R, roles } = a;
   const cell = (role) => `<div class="bcell"><span>${role}${roles[role] !== role ? ` <small>(${esc(show(roles[role]))})</small>` : ''}</span>
-    <b class="q-r">${esc(f3(R[role], 'Ω'))}</b><small>${ROLE_SPOT[role]}</small></div>`;
+    <b class="q-r">${esc(a.settable && !a.settable[role] ? formatEng(R[role], 'Ω', 5) : f3(R[role], 'Ω'))}</b><small>${ROLE_SPOT[role]}</small></div>`;
   let h = `<div class="card-head"><span class="label">Wheatstone bridge</span><span class="model">across ${esc(show(a.supply))}</span></div>
     <p class="help small">Left leg R1 over R2 meet at A; right leg R3 over R4 meet at B. The output is the voltage from A to B.</p>
     <div class="bgrid">${cell('R1')}${cell('R3')}${cell('R2')}${cell('R4')}</div>
@@ -453,5 +453,54 @@ export function rcPanel(ctx, a, t) {
   }
   h += `<div class="arow"><span class="alabel">Discharging from full, at t</span><b class="aval q-v">${cr.open ? esc(f3(vd, 'V')) : '?'}</b></div>
     <p class="help small">The discharge assumes the supply is switched off (a short), so it drains back through the same resistance.</p>`;
+  return h;
+}
+
+/* ------------------------------------------------------------------ transducers */
+
+/** a: { id, type: 'rtd'|'gauge', p (params), R, bridge: null | { output, Vs, quarter } } */
+export function transducerPanel(ctx, a) {
+  if (!a) return '';
+  const F = ctx.formulas;
+  const f5 = (x, u) => formatEng(x, u, 5);
+  const { p } = a;
+  let h;
+  if (a.type === 'rtd') {
+    h = `<div class="card-head"><span class="label">Transducer · RTD</span><span class="model">${esc(show(a.id))} · Pt${Math.round(p.R0)}</span></div>
+      <p class="help small">A transducer turns a physical quantity into an electrical one. This RTD’s resistance rises with temperature:
+      ${esc(f3(p.R0, 'Ω'))} at 0 °C, about ${esc(f3(p.R0 * p.alpha, 'Ω'))} more per °C. Slide the temperature in its settings.</p>
+      <div class="arow"><span class="alabel">Temperature</span><b class="aval">${(+p.T.toFixed(1))} °C</b></div>`;
+    const row = answerRow(ctx, 'td-r', 'Its resistance', a.R, 'Ω',
+      'Start from its resistance at 0 °C. Each degree adds the coefficient times that resistance.');
+    h += row.html.replace(esc(f3(a.R, 'Ω')), esc(f5(a.R, 'Ω')));
+    if (row.open && F) {
+      h += eqHTML([[{ q: 'r', t: 'R_T' }, ' = ', { q: 'r', t: 'R_0' }, ' × (1 + α × T)'],
+        ['  = ', tv('r', p.R0, 'Ω'), ` × (1 + ${p.alpha} × ${(+p.T.toFixed(2))}) = `, { q: 'r', t: f5(a.R, 'Ω') }]]);
+    }
+  } else {
+    const dR = p.R0 * p.GF * p.ue * 1e-6;
+    h = `<div class="card-head"><span class="label">Transducer · strain gauge</span><span class="model">${esc(show(a.id))} · GF ${p.GF}</span></div>
+      <p class="help small">A transducer turns a physical quantity into an electrical one. Stretch this gauge (positive strain) and its
+      resistance rises a tiny amount; squeeze it and it falls. Slide the strain in its settings.</p>
+      <div class="arow"><span class="alabel">Strain ε</span><b class="aval">${Math.round(p.ue)} µε</b></div>`;
+    const row = answerRow(ctx, 'td-dr', 'Change in resistance ΔR', dR, 'Ω',
+      'The fractional change in resistance is the gauge factor times the strain. Strain in µε is millionths.');
+    h += row.html;
+    if (row.open) {
+      h += `<div class="arow"><span class="alabel">Resistance now</span><b class="aval q-r">${esc(f5(a.R, 'Ω'))}</b></div>`;
+      if (F) {
+        h += eqHTML([['ΔR = ', { q: 'r', t: 'R_0' }, ' × GF × ε = ', tv('r', p.R0, 'Ω'), ` × ${p.GF} × ${Math.round(p.ue)} × 10`, '⁻⁶ = ', { q: 'r', t: f3(dR, 'Ω') }]]);
+      }
+    }
+  }
+  if (a.bridge) {
+    h += `<h3 class="eq-h">In the bridge</h3><div class="arow"><span class="alabel">Bridge output now</span><b class="aval q-v">${esc(f3(a.bridge.output, 'V'))}</b></div>
+      <p class="help small">The resistance change unbalances the bridge, and that small voltage is the signal. The Wheatstone bridge panel shows the
+      whole calculation.</p>`;
+    if (a.bridge.quarter && F && a.type === 'gauge') {
+      h += eqHTML([['Quarter bridge: |', { q: 'v', t: 'V_out' }, '| ≈ ', { q: 'v', t: 'V_s' }, ' × GF × ε ÷ 4'],
+        ['  = ', tv('v', a.bridge.Vs, 'V'), ` × ${p.GF} × ${Math.abs(Math.round(p.ue))} × 10⁻⁶ ÷ 4 = `, tv('v', Math.abs(a.bridge.Vs * p.GF * p.ue * 1e-6 / 4), 'V')]]);
+    }
+  }
   return h;
 }

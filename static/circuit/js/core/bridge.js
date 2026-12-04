@@ -90,7 +90,7 @@ export function analyzeBridge(circuit, result, opts = {}) {
   return {
     ...b, R, Vs, VA, VB,
     ratios: { left, right },
-    balanced: Math.abs(left - right) <= 1e-3 * Math.max(left, right),
+    balanced: Math.abs(left - right) <= 1e-5 * Math.max(left, right),     // tight: a gauge's whole signal is a 0.1 % change
     output: formula,                      // open-circuit V_A − V_B, from the formula
     measured,                             // what the solver says is across A–B right now
     loaded: Math.abs(measured - formula) > 0.005 * Math.max(Math.abs(formula), 1e-3 * Vs),

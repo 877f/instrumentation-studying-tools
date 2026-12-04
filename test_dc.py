@@ -27,7 +27,7 @@ DC_PROBLEMS = sys.modules["study_dc_circuits"]
 GEO = BY_ID["geometry-ch2"]
 N = 200
 # Sections planned for later phases (formula-page links to them show "coming soon" until they exist).
-PLANNED = {"9", "10"}
+PLANNED = {"10"}
 failures, passed = [], [0]
 
 
@@ -112,6 +112,14 @@ HAND = [
     ("rc_charge", {"r": 10000, "c": 100e-6, "vs": 12, "n": 2}, "10.4 V", 12 * (1 - math.exp(-2))),  # 86.5 %
     ("rc_discharge", {"r": 10000, "c": 100e-6, "vs": 12, "n": 0.5}, "7.28 V", 12 * math.exp(-0.5)),
     ("rc_full", {"r": 1000, "c": 470e-6}, "2.35 s", 2.35),                                         # 5 × 0.47 s
+    # Transducers: Pt100 α 0.00385; strain gauge R0 (1 + GF ε)
+    ("rtd_r", {"r0": 100, "t": 100}, "139 Ω", 138.5),                                             # 100 × 1.385
+    ("rtd_r", {"r0": 1000, "t": 25}, "1.10 kΩ", 1096.25),
+    ("rtd_t", {"r0": 100, "r": 119.25}, "50.0 °C", 50),                                           # 0.1925 ÷ 0.00385
+    ("rtd_t", {"r0": 100, "r": 80.75}, "-50.0 °C", -50),
+    ("sg_dr", {"r0": 120, "gf": 2.0, "ue": 500}, "120 mΩ", 0.12),                                 # 120 × 2 × 500 µ
+    ("sg_out", {"r0": 120, "gf": 2.0, "ue": 1000, "vs": 10}, "-5.00 mV", 10 * (0.5 - 120.24 / 240.24)),   # −4.995 mV
+    ("sg_out", {"r0": 350, "gf": 2.0, "ue": -500, "vs": 5}, "1.25 mV", 5 * (0.5 - 349.65 / 699.65)),     # +1.2506 mV
 ]
 
 
@@ -200,6 +208,7 @@ def generator_tests():
             sol = t.solve(p)
             a = sol.answer
             check(isinstance(a, Elec) and (a.value > 0 or (a.signed and a.value != 0)), f"{where}: answer {a.value}")
+            check(a.check(a.shown().replace("-", "−"))["status"] == "correct", f"{where}: {a.shown()} with a typed minus sign")
             check(a.check(a.shown())["status"] == "correct", f"{where}: {a.shown()} doesn't grade as right")
             check(len(sol.steps) >= 2 and a.shown() in sol.steps[-1], f"{where}: last step should state the answer")
             lo, hi = seen.get(a.quantity, (a.value, a.value))
@@ -243,6 +252,8 @@ def learn_tests():
     check(ex7["answer"] == "1.20 A" and "blows" in ex7["notes"][0], f"fuse worked example: {ex7['answer']} {ex7['notes']}")
     ex8 = next(s for s in d["sections"] if s["id"] == "8")["learn"]["example"]
     check(ex8["answer"] == "7.59 V", f"RC worked example: {ex8['answer']} (hand: 12 × (1 − e^−1) = 7.585 V)")
+    ex9 = next(s for s in d["sections"] if s["id"] == "9")["learn"]["example"]
+    check(ex9["answer"] == "-5.00 mV", f"strain gauge worked example: {ex9['answer']} (hand: 10 × (½ − 120.24 ÷ 240.24))")
     ex3 = next(s for s in d["sections"] if s["id"] == "3")["learn"]["example"]
     check(ex3["answer"] == "6.00 V", f"loaded divider worked example: {ex3['answer']} (hand: 2k || 2k = 1k → 12 × 1k ÷ 2k)")
     check(all(s.get("learn") for s in d["sections"]), "every DC section has a Learn tab")
