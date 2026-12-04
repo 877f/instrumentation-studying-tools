@@ -242,7 +242,8 @@ function partBelow(c, comps) {
 function valuedLabels(c, val, vals, oneLine) {
   const { x, y, rot = 0 } = c.layout;
   const vertical = rot % 2 === 1;
-  const head = `<tspan class="pname">${esc(c.id)}</tspan><tspan class="pval ${val.cls}" dx="9">${esc(val.text)}</tspan>`;
+  const head = `<tspan class="pname">${esc(c.id)}</tspan><tspan class="pval ${val.cls}" dx="9">${esc(val.text)}</tspan>${
+    c.params && c.params.load ? '<tspan class="ptag" dx="7">LOAD</tspan>' : ''}`;
   let I = '', V = '';
   if (vals === 'locked') {
     I = '<tspan class="q">I ?</tspan>';

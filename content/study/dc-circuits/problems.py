@@ -8,6 +8,7 @@ the worked steps, shown after Check, do.
 Sections are numbered in the order the topics were added to the site:
   1  Basics: Ohm's law, power, series and parallel, voltage and current dividers
   2  Wheatstone bridge: the unknown resistor at balance, the output when unbalanced
+  3  Loads and bleeders: the loaded divider's output, its three currents, the load's effect
 """
 import math
 
@@ -412,6 +413,104 @@ def bout_solve(p):
                     [note])
 
 
+# ====================================================================== 3. Loads and bleeders
+# Supply → R1 (top) → output → R_B (bleeder) to the bottom, with the load R_L across the bleeder.
+
+def ld_gen(rng, **extra):
+    while True:
+        p = {"vs": rng.choice(SUPPLIES), "r1": resistor(rng, 470, 10e3), "rb": resistor(rng, 1e3, 22e3),
+             "rl": resistor(rng, 1e3, 100e3), **extra}
+        if ld_numbers(p)["drop"] >= 0.01:        # a load that visibly changes the output
+            return p
+
+
+def ld_numbers(p):
+    vs, r1, rb, rl = p["vs"], p["r1"], p["rb"], p["rl"]
+    rp = rb * rl / (rb + rl)
+    vout = vs * rp / (r1 + rp)
+    vnl = vs * rb / (r1 + rb)
+    return {"rp": rp, "vout": vout, "vnl": vnl, "ib": vout / rb, "il": vout / rl, "it": vout / rb + vout / rl, "drop": vnl - vout}
+
+
+def ld_valid(p, *more):
+    keys(p, "vs", "r1", "rb", "rl", *more)
+    num(p, "vs", 0.1, 1000)
+    for k in ("r1", "rb", "rl"):
+        num(p, k, 1, 1e7)
+    return True
+
+
+def ld_setup(p):
+    return (f"A {V(p['vs'])} supply feeds a voltage divider: R1 ({R(p['r1'])}) on top and a {R(p['rb'])} bleeder resistor "
+            f"on the bottom. A {R(p['rl'])} load is connected across the bleeder.")
+
+
+def ld_steps(p, n):
+    return [f"Bleeder and load in parallel: R_B || R_L = (R_B × R_L) ÷ (R_B + R_L) = ({R(p['rb'])} × {R(p['rl'])}) ÷ "
+            f"({R(p['rb'])} + {R(p['rl'])}) = {mid(n['rp'], 'Ω')}",
+            "Divider: V_out = V_s × (R_B || R_L) ÷ (R1 + R_B || R_L)",
+            f"V_out = {V(p['vs'])} × {mid(n['rp'], 'Ω')} ÷ ({R(p['r1'])} + {mid(n['rp'], 'Ω')})"]
+
+
+def ldv_view(p):
+    return {"text": ld_setup(p) + " What is the output voltage across the load?",
+            "hint": "The load sits in parallel with the bleeder. Combine those two first, and it's a plain divider again."}
+
+
+def ldv_solve(p):
+    n = ld_numbers(p)
+    return Solution(Elec(n["vout"], "voltage", slips=[(n["vnl"], "That's the output with no load. The load is in parallel with "
+                                                                  "the bleeder, so combine them first.")]),
+                    ld_steps(p, n) + [f"V_out = {eng3(n['vout'], 'V')}"],
+                    [f"With no load it would be {eng3(n['vnl'], 'V')}: the load pulls the output down."])
+
+
+ASK = {"ib": ("the bleeder current", "current through the bleeder"), "il": ("the load current", "current through the load"),
+       "it": ("the total current", "current through R1")}
+
+
+def ldi_view(p):
+    what, where = ASK[p["ask"]]
+    return {"text": ld_setup(p) + f" Find {what} (the {where}).",
+            "hint": {"ib": "Find the output voltage first. The bleeder has that voltage across it.",
+                     "il": "Find the output voltage first. The load has that voltage across it.",
+                     "it": "Everything that flows through the bleeder and the load came through R1. Find both and add them."}[p["ask"]]}
+
+
+def ldi_solve(p):
+    n = ld_numbers(p)
+    steps = ld_steps(p, n) + [f"V_out = {mid(n['vout'], 'V')}"]
+    ask = p["ask"]
+    if ask == "ib":
+        steps += [f"Bleeder current: I_B = V_out ÷ R_B = {mid(n['vout'], 'V')} ÷ {R(p['rb'])}", f"I_B = {eng3(n['ib'], 'A')}"]
+        slips = [(n["il"], "That's the load current. The bleeder current uses the bleeder's resistance.")]
+    elif ask == "il":
+        steps += [f"Load current: I_L = V_out ÷ R_L = {mid(n['vout'], 'V')} ÷ {R(p['rl'])}", f"I_L = {eng3(n['il'], 'A')}"]
+        slips = [(n["ib"], "That's the bleeder current. The load current uses the load's resistance.")]
+    else:
+        steps += [f"I_B = V_out ÷ R_B = {mid(n['ib'], 'A')} and I_L = V_out ÷ R_L = {mid(n['il'], 'A')}",
+                  f"Total: I_T = I_B + I_L = {mid(n['ib'], 'A')} + {mid(n['il'], 'A')}", f"I_T = {eng3(n['it'], 'A')}"]
+        slips = [(n["ib"], "That's only the bleeder current. The total also includes the load current."),
+                 (n["il"], "That's only the load current. The total also includes the bleeder current.")]
+    return Solution(Elec(n[ask], "current", slips=slips), steps,
+                    [f"Check: I_T = (V_s − V_out) ÷ R1 = {eng3(n['it'], 'A')} as well."] if ask == "it" else [])
+
+
+def ldd_view(p):
+    return {"text": ld_setup(p) + " By how much does connecting the load lower the output voltage?",
+            "hint": "Work out the output twice, without the load and with it, then subtract."}
+
+
+def ldd_solve(p):
+    n = ld_numbers(p)
+    return Solution(Elec(n["drop"], "voltage", slips=[(n["vout"], "That's the loaded output itself. The question asks how much it "
+                                                                     "fell from the no-load value.")]),
+                    [f"No load: V_out = V_s × R_B ÷ (R1 + R_B) = {V(p['vs'])} × {R(p['rb'])} ÷ ({R(p['r1'])} + {R(p['rb'])}) = {mid(n['vnl'], 'V')}"]
+                    + ld_steps(p, n) + [f"Loaded: V_out = {mid(n['vout'], 'V')}",
+                                        f"Drop: {mid(n['vnl'], 'V')} − {mid(n['vout'], 'V')}", f"Drop = {eng3(n['drop'], 'V')}"],
+                    ["A smaller bleeder (a stiffer divider) would hold the output closer to its no-load value, but wastes more power."])
+
+
 TYPES = [
     Type("ohm", "1", "Ohm's law: find I, R or V", ohm_gen, ohm_valid, ohm_view, ohm_solve),
     Type("power", "1", "Power from two of V, I and R", power_gen, power_valid, power_view, power_solve),
@@ -421,4 +520,9 @@ TYPES = [
     Type("idiv", "1", "Current divider", idiv_gen, idiv_valid, idiv_view, idiv_solve),
     Type("bridge_rx", "2", "Bridge: the unknown resistor at balance", rx_gen, rx_valid, rx_view, rx_solve),
     Type("bridge_out", "2", "Bridge: output voltage when unbalanced", bout_gen, bout_valid, bout_view, bout_solve),
+    Type("loaded_vout", "3", "Loaded divider: the output voltage", ld_gen, ld_valid, ldv_view, ldv_solve),
+    Type("loaded_i", "3", "Loaded divider: bleeder, load or total current",
+         lambda rng: ld_gen(rng, ask=rng.choice(("ib", "il", "it"))),
+         lambda p: p["ask"] in ASK and ld_valid(p, "ask"), ldi_view, ldi_solve),
+    Type("loaded_drop", "3", "Loaded divider: how much the load lowers the output", ld_gen, ld_valid, ldd_view, ldd_solve),
 ]

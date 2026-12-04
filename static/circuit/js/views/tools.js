@@ -117,3 +117,66 @@ export function bridgePanel(ctx, a, unknown = 'R4') {
   }
   return h;
 }
+
+/* ------------------------------------------------------------------ loaded divider and bleeder */
+
+/** a: analyzeDivider() output. */
+export function dividerPanel(ctx, a) {
+  if (!a) return '';
+  const id = (x) => esc(show(x));
+  const head = `<div class="card-head"><span class="label">${a.kind === 'divider' ? 'Loaded divider' : 'Load'}</span>
+    <span class="model">load: ${id(a.load)}</span></div>`;
+  if (a.kind === 'load') {
+    return `${head}<p class="help small">${id(a.load)} is marked as the load. The divider panel needs it across the bottom of a divider:
+      supply + → one resistor → the load (and any bleeder across it) → supply −.</p>
+      <div class="arow"><span class="alabel">Across the load</span><b class="aval q-v">${esc(f3(a.VL, 'V'))}</b></div>
+      <div class="arow"><span class="alabel">Through the load</span><b class="aval q-i">${esc(f3(a.IL, 'A'))}</b></div>
+      <div class="arow"><span class="alabel">Load power</span><b class="aval q-p">${esc(f3(a.PL, 'W'))}</b></div>`;
+  }
+  const div = a.kind === 'divider';
+  let h = `${head}<p class="help small">${id(a.top)} on top${div ? `, ${id(a.bleeder)} the bleeder` : ''}, ${id(a.load)} the load${div ? ' in parallel with the bleeder' : ''}.</p>`;
+  const F = ctx.formulas;
+  const row = (name, label, value, unit, hint, lines) => {
+    const r = answerRow(ctx, name, label, value, unit, hint);
+    return { ...r, html: r.html + (r.open && F && lines ? eqHTML(lines) : '') };
+  };
+  const vs = (x) => tv('v', x, 'V'), rr = (x) => tv('r', x, 'Ω'), ii = (x) => tv('i', x, 'A');
+
+  const nl = a.VoutNL === null ? null : row('div-vnl', 'V<sub>out</sub> with no load', a.VoutNL, 'V',
+    div ? 'Take the load away and it’s a plain two-resistor divider.' : 'With no load connected, no current flows through the top resistor.',
+    div ? [[{ q: 'v', t: 'V_out' }, ' = ', { q: 'v', t: 'V_s' }, ' × R_B ÷ (R1 + R_B)'],
+      ['  = ', vs(a.VsNL), ' × ', rr(a.RB), ' ÷ (', rr(a.R1), ' + ', rr(a.RB), ')'], ['  = ', vs(a.VoutNL)]]
+      : [[{ q: 'v', t: 'V_out' }, ' = ', { q: 'v', t: 'V_s' }, '  (no current, so no drop across ', a.top, ')'], ['  = ', vs(a.VoutNL)]]);
+  const ld = row('div-vl', 'V<sub>out</sub> with the load', a.Vout, 'V',
+    div ? 'Combine the bleeder and the load in parallel first. Then it’s a divider again.' : 'The top resistor and the load are in series: a divider.',
+    div ? [['R_B || R_L = (R_B × R_L) ÷ (R_B + R_L) = ', rr(a.Rp)],
+      [{ q: 'v', t: 'V_out' }, ' = ', { q: 'v', t: 'V_s' }, ' × (R_B || R_L) ÷ (R1 + R_B || R_L)'],
+      ['  = ', vs(a.Vs), ' × ', rr(a.Rp), ' ÷ (', rr(a.R1), ' + ', rr(a.Rp), ') = ', vs(a.Vout)]]
+      : [[{ q: 'v', t: 'V_out' }, ' = ', { q: 'v', t: 'V_s' }, ' × R_L ÷ (R1 + R_L)'],
+        ['  = ', vs(a.Vs), ' × ', rr(a.RL), ' ÷ (', rr(a.R1), ' + ', rr(a.RL), ') = ', vs(a.Vout)]]);
+  h += `<h3 class="eq-h">Output voltage</h3>${nl ? nl.html : ''}${ld.html}`;
+  if (nl && nl.open && ld.open && a.drop !== null) {
+    const pct = a.VoutNL ? (100 * a.drop) / a.VoutNL : 0;
+    h += `<p class="help small">Connecting ${id(a.load)} pulls V<sub>out</sub> down by ${esc(f3(a.drop, 'V'))} (${pct.toFixed(1)} %).</p>`;
+  }
+
+  h += '<h3 class="eq-h">Currents</h3>';
+  if (div) {
+    h += row('div-ib', 'Bleeder current I<sub>B</sub>', a.IB, 'A', 'The bleeder has the output voltage across it. Ohm’s law.',
+      [[{ q: 'i', t: 'I_B' }, ' = ', { q: 'v', t: 'V_out' }, ' ÷ R_B = ', vs(a.Vout), ' ÷ ', rr(a.RB), ' = ', ii(a.IB)]]).html;
+  }
+  h += row('div-il', 'Load current I<sub>L</sub>', a.IL, 'A', 'The load has the output voltage across it too. Ohm’s law.',
+    [[{ q: 'i', t: 'I_L' }, ' = ', { q: 'v', t: 'V_out' }, ' ÷ R_L = ', vs(a.Vout), ' ÷ ', rr(a.RL), ' = ', ii(a.IL)]]).html;
+  h += row('div-it', `Total current I<sub>T</sub> <small>(through ${id(a.top)})</small>`, a.IT, 'A',
+    div ? 'Everything that flows down the bleeder and the load came through the top resistor.' : 'In series, the load current is the total current.',
+    div ? [[{ q: 'i', t: 'I_T' }, ' = ', { q: 'i', t: 'I_B' }, ' + ', { q: 'i', t: 'I_L' }, ' = ', ii(a.IB), ' + ', ii(a.IL), ' = ', ii(a.IT)]]
+      : [[{ q: 'i', t: 'I_T' }, ' = ', { q: 'i', t: 'I_L' }, ' = ', ii(a.IT)]]).html;
+
+  if (ld.open) {
+    const rows = a.whatIf.filter((w) => w.Vout !== null).map((w) => `<tr${w.RL !== null && Math.abs(w.RL - a.RL) < 1e-9 * a.RL ? ' class="now"' : ''}>
+      <td>${w.RL === null ? 'no load' : `<span class="q-r">${esc(f3(w.RL, 'Ω'))}</span>`}</td><td class="q-v">${esc(f3(w.Vout, 'V'))}</td></tr>`).join('');
+    h += `<h3 class="eq-h">Other loads</h3><table class="whatif"><thead><tr><th>R<sub>L</sub></th><th>V<sub>out</sub></th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="help small">The smaller the load resistance, the more it pulls the output down. Change ${id(a.load)} to try your own.</p>`;
+  }
+  return h;
+}

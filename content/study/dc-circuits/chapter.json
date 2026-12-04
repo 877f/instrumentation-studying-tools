@@ -31,7 +31,7 @@
        "note": "Each branch's share uses the other branch's resistance, so the smaller resistor takes more current."},
       {"id": "bleeder", "section": "3", "name": "Loaded divider with a bleeder", "formula": "I_B = V_out ÷ R_B\nI_L = V_out ÷ R_L\nI_T = I_B + I_L",
        "where": "R_B the bleeder (bottom) resistor, R_L the load, I_T the current through the top resistor",
-       "note": "The load sits in parallel with the bleeder, so the bottom of the divider becomes R_B ∥ R_L."}
+       "note": "The load sits in parallel with the bleeder, so the bottom of the divider becomes R_B || R_L."}
     ]},
     {"title": "Bridges and Thevenin", "items": [
       {"id": "bridge", "section": "2", "name": "Wheatstone bridge balance", "formula": "R_1 ÷ R_2 = R_3 ÷ R_4\nUnknown: R_4 = R_3 × R_2 ÷ R_1",
@@ -97,6 +97,28 @@
         {"front": "Bridge output when unbalanced", "back": "V_out = V_A − V_B, each midpoint worked out as a voltage divider"},
         {"front": "Why measure at balance?", "back": "A zero reading doesn't depend on the supply voltage or the meter's accuracy"},
         {"front": "A bridge with a strain gauge", "back": "A small change in the gauge's resistance unbalances the bridge and makes a small output voltage"}
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Loads and bleeders",
+      "topics": "Load resistors · the loaded voltage divider · bleeder, load and total current · how a load pulls the output down",
+      "learn": {
+        "explain": [
+          "The load is whatever the circuit is there to power: a lamp, a sensor input, a relay coil. On the Circuit Bench, tick \"This is the load\" on a resistor so the tools know which part is being fed.",
+          "A voltage divider with nothing connected gives V_in × R_2 ÷ (R_1 + R_2). Connect a load across its output and the load sits in parallel with the bottom resistor. That parallel pair is smaller than the bottom resistor alone, so the output voltage drops.",
+          "The bottom resistor of a divider that feeds a load is called the bleeder. Its current flows all the time, load or no load. It keeps the output from jumping up when the load is disconnected, and in a power supply it drains the filter capacitors after switch-off.",
+          "Three currents matter: the bleeder current I_B through the bleeder, the load current I_L through the load, and the total current I_T through the top resistor, which is the two added together. A smaller bleeder holds the output steadier under load but wastes more power. A common rule of thumb is a bleeder current of about 10 % of the load current."
+        ],
+        "example": {"type": "loaded_vout", "params": {"vs": 12, "r1": 1000, "rb": 2000, "rl": 2000}, "title": "A 12 V divider with a 2 kΩ load"},
+        "bench": {"label": "Open this loaded divider on the bench", "href": "/tools/circuit/bench#ex=bleeder"}
+      },
+      "flashcards": [
+        {"front": "Load resistor", "back": "The part the circuit powers, connected across the divider's output"},
+        {"front": "Bleeder resistor", "back": "The divider's bottom resistor; its current flows whether or not a load is connected"},
+        {"front": "Bleeder current", "back": "I_B = V_out ÷ R_B"},
+        {"front": "Total current in a loaded divider", "back": "I_T = I_B + I_L, all of it through the top resistor"},
+        {"front": "What a load does to a divider", "back": "It sits in parallel with the bleeder, so V_out drops"}
       ]
     }
   ]

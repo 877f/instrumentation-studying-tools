@@ -28,6 +28,8 @@ The circuit autosaves in the browser. **Share** copies a link that holds the who
 
 - **Wheatstone bridge** (`js/core/bridge.js`): found from the wiring (a supply with two legs, each one part from the top rail to a midpoint and one from the midpoint to the bottom rail), so a hand-drawn bridge works too. Roles go in reading order: the leg whose top part has the lower id is the left leg (R1 over R2, midpoint A). It shows the ratios R1 ÷ R2 and R3 ÷ R4, Balanced or Not balanced (ratios within 0.1 %), the open-circuit output V_A − V_B = V_s × (R2 ÷ (R1 + R2) − R4 ÷ (R3 + R4)) using the supply's actual terminal voltage, a note when something across A–B loads it, and any one resistor solved for balance with a button that sets it. Tests: `tests/circuit/bridge.test.mjs`.
 
+- **Loaded divider** (`js/core/divider.js`): needs a resistor marked as the load (inspector: **This is the load**, stored as `params.load`, one per circuit; the schematic tags it LOAD). When the load sits across the bottom of a divider (supply + → one resistor → the load, with an optional bleeder across it → supply −) it shows V_out with no load and with the load, I_B, I_L and I_T, how far the load pulls V_out down, and V_out for no load, 10 × R_B, R_B and R_B ÷ 10. The no-load and what-if values come from extra solves with the load removed or changed, so a battery's internal resistance is always included. A load anywhere else just gets its V, I and P. Tests: `tests/circuit/divider.test.mjs`.
+
 **Let me guess first** (top bar, off by default, remembered) hides each panel answer behind a box with Check and Show me. A guess is right within 1 %; a wrong one gets a words-only hint (wrong sign, a power of 10 off, close, or the panel's own hint). The answer stays revealed until its value changes, so editing the circuit asks for a new guess. Req blocks keep their own check, which is always on. With **Show formulas** on, each revealed answer also shows its formula with the numbers.
 
 Values come from the solve with the meter in the circuit, so they agree with the display. Nothing shows for a setup mistake (the warnings cover those) or for a part inside a Req block whose Req isn't checked yet. Each formula links to the DC Circuits study guide's formula page (`/#/study/dc-circuits/formulas/<id>`). The logic is `js/core/explain.js`, tested in `tests/circuit/explain.test.mjs`.
@@ -68,6 +70,7 @@ js/core/share.js       circuit ↔ compressed URL hash
 js/core/blocks.js      Req blocks: scopes, Req, guess grading, KCL/KVL lines
 js/core/explain.js     "Show formulas": the formula behind a meter reading, with the circuit's numbers
 js/core/bridge.js      Wheatstone bridge: find it from the wiring, balance, unknown resistor, output
+js/core/divider.js     the load resistor and the loaded divider with a bleeder
 js/views/tools.js      tool panels under the meter, and the "Let me guess first" answer rows
 js/components/*.js     one file per part type
 js/components/registry.js   the list of part types

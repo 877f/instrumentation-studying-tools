@@ -13,7 +13,8 @@ import { SHAPES, snap, pinDir, nearestOn, resistorBands, E12, E24 } from './view
 import { buildDemo, DEMO_STEPS } from './demo.js';
 import { readingFormula } from './core/explain.js';
 import { analyzeBridge } from './core/bridge.js';
-import { bridgePanel, gradeAnswer } from './views/tools.js';
+import { analyzeDivider } from './core/divider.js';
+import { bridgePanel, dividerPanel, gradeAnswer } from './views/tools.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
@@ -349,6 +350,17 @@ function example(name) {
     add('resistor', 300, 200, 1, { R: 2000, Pmax: 0.25 });
     add('ground', 100, 300, 0);
     w('V1.p', 'R1.a', 'vh'); w('R1.b', 'R2.a', 'hv'); w('R2.b', 'V1.n'); w('GND1.g', 'V1.n');
+  } else if (name === 'bleeder') {
+    // 12 V into R1 (1 kΩ) on top, R2 (2 kΩ) the bleeder, R3 (2 kΩ) the load across it:
+    // 8 V with no load, 6 V loaded, 3 mA in each of R2 and R3, 6 mA through R1.
+    add('vsource', 100, 200, 0, { ...PRESETS.bench });
+    add('resistor', 200, 120, 0, { R: 1000, Pmax: 0.25 });
+    add('resistor', 320, 200, 1, { R: 2000, Pmax: 0.25 });
+    add('resistor', 460, 200, 1, { R: 2000, Pmax: 0.25, load: true });
+    add('junction', 320, 120, 0);
+    add('ground', 100, 300, 0);
+    w('V1.p', 'R1.a', 'vh'); w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('J1.j', 'R3.a', 'hv');
+    w('R2.b', 'V1.n', 'hv'); w('R3.b', 'R2.b'); w('GND1.g', 'V1.n');
   } else if (name === 'bridge') {
     // Left leg R1 over R2 (midpoint J1 = A), right leg R3 over R4 (J2 = B). R4 is the "unknown":
     // 1.2 kΩ against 1 kΩ in the other three, so the bridge starts out of balance.
@@ -650,6 +662,8 @@ function renderInspector(m) {
         <div class="pick"><div class="seg" role="group" aria-label="Value series">${['E12', 'E24'].map((x) => `<button class="${S.series === x ? 'on' : ''}"
           data-series="${x}" aria-pressed="${S.series === x}">${x}</button>`).join('')}</div>
         <select data-pick="R" aria-label="Standard resistor values"><option value="">Pick…</option>${opts.join('')}</select></div></div>
+      <label class="check"><input type="checkbox" data-load ${p.load ? 'checked' : ''}> <span>This is the load</span></label>
+      <p class="help small">The load is the part the circuit powers. The divider and bleeder panel uses it. One per circuit.</p>
       <label class="field"><span>Power rating</span><select data-param-select="Pmax">${POWER.map((w) => `<option value="${w}" ${w === p.Pmax ? 'selected' : ''}>${
         w < 1 ? `${{ 0.125: '⅛', 0.25: '¼', 0.5: '½' }[w]} W` : `${w} W`}</option>`).join('')}</select></label>
       ${bands ? `<div class="bands" title="${esc(bands.names.join(', '))}"><svg viewBox="0 0 120 26" aria-hidden="true"><path class="lead" d="M0 13H120"/>
@@ -870,6 +884,7 @@ function formulaBox(m) {
 function renderTools(m) {
   const ctx = { guessFirst: S.guessFirst, formulas: S.formulas, guesses: S.guesses, drafts: S.gdrafts, answers: new Map() };
   const html = [
+    dividerPanel(ctx, analyzeDivider(S.circuit, m.base, { registry })),
     bridgePanel(ctx, analyzeBridge(S.circuit, m.base, { registry }), S.bridgeUnknown),
   ].filter(Boolean).join('<hr class="tools-sep">');
   S.answers = ctx.answers;
@@ -1327,6 +1342,17 @@ function onPanelChange(e) {
     if (t.value) commit(() => { c.params.R = Number(t.value); });
   } else if (t.matches('[data-param-select]')) {
     commit(() => { c.params[t.dataset.paramSelect] = Number(t.value); });
+  } else if (t.matches('[data-load]')) {
+    const on = t.checked;
+    commit(() => {
+      // one load per circuit: marking this one clears the mark everywhere else, inside blocks too
+      const clear = (circ) => circ.components.forEach((x) => {
+        if (x.params && x.params.load) delete x.params.load;
+        if (x.type === 'reqblock' && x.inner) clear(x.inner);
+      });
+      clear(S.circuit);
+      if (on) c.params.load = true;
+    });
   }
 }
 

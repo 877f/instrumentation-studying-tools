@@ -25,7 +25,7 @@ DC = BY_ID["dc-circuits"]
 GEO = BY_ID["geometry-ch2"]
 N = 200
 # Sections planned for later phases (formula-page links to them show "coming soon" until they exist).
-PLANNED = {"3", "4", "5", "6", "7", "8", "9", "10"}
+PLANNED = {"4", "5", "6", "7", "8", "9", "10"}
 failures, passed = [], [0]
 
 
@@ -72,6 +72,14 @@ HAND = [
      10 * (0.5 - 1200 / 2200)),                                                                   # 5 − 5.4545 V
     ("bridge_out", {"vs": 12, "r1": 2000, "r2": 1000, "r3": 1000, "r4": 1000}, "-2.00 V", -2),    # 4 V − 6 V
     ("bridge_out", {"vs": 12, "r1": 1000, "r2": 2000, "r3": 1000, "r4": 1000}, "2.00 V", 2),      # 8 V − 6 V
+    # Loaded divider: 12 V, R1 1k, bleeder 2k, load 2k → R_B || R_L = 1k, V_out 6 V (8 V unloaded)
+    ("loaded_vout", {"vs": 12, "r1": 1000, "rb": 2000, "rl": 2000}, "6.00 V", 6),
+    ("loaded_vout", {"vs": 24, "r1": 4700, "rb": 10000, "rl": 47000}, "15.3 V",
+     24 * (470000 / 57) / (4700 + 470000 / 57)),                                                   # 10k || 47k = 8.246k → 15.29 V
+    ("loaded_i", {"vs": 12, "r1": 1000, "rb": 2000, "rl": 2000, "ask": "ib"}, "3.00 mA", 0.003),  # 6 V ÷ 2k
+    ("loaded_i", {"vs": 12, "r1": 1000, "rb": 2000, "rl": 2000, "ask": "it"}, "6.00 mA", 0.006),  # 3 + 3 mA
+    ("loaded_i", {"vs": 12, "r1": 1000, "rb": 2000, "rl": 6000, "ask": "il"}, "1.20 mA", 0.0012), # 2k || 6k = 1.5k → 7.2 V ÷ 6k
+    ("loaded_drop", {"vs": 12, "r1": 1000, "rb": 2000, "rl": 2000}, "2.00 V", 2),                 # 8 V − 6 V
 ]
 
 
@@ -187,6 +195,8 @@ def learn_tests():
     check(ex["steps"][-1] == "V_out = 8.00 V", f"worked example's last step {ex['steps'][-1]!r}")
     ex2 = next(s for s in d["sections"] if s["id"] == "2")["learn"]["example"]
     check(ex2["answer"] == "-455 mV", f"bridge worked example: {ex2['answer']} (hand: 10 × (1/2 − 1.2/2.2) = −0.4545 V)")
+    ex3 = next(s for s in d["sections"] if s["id"] == "3")["learn"]["example"]
+    check(ex3["answer"] == "6.00 V", f"loaded divider worked example: {ex3['answer']} (hand: 2k || 2k = 1k → 12 × 1k ÷ 2k)")
     check(all(s.get("learn") for s in d["sections"]), "every DC section has a Learn tab")
     check(all(s["formulas"] for s in d["sections"]), "every section has a formula card")
     for s in d["sections"]:
