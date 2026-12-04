@@ -92,7 +92,14 @@ select.tbtn option { color: #17191b; }
 .vchip rect { fill: var(--c-v); }
 .vchip text { font: 700 11px var(--f-mono); fill: #fff; }
 @media (prefers-color-scheme: dark) { .vchip text { fill: #0b1520; } }
-.amp { font: 700 11.5px var(--f-mono); fill: var(--c-i); }
+.amp { font: 700 11.5px var(--f-mono); fill: var(--c-i); pointer-events: none; }
+/* a label block moved clear of the others, with a leader back to its part (views/labels.js) */
+.leader { pointer-events: none; }
+.leader-line { fill: none; stroke: var(--ink-muted); stroke-width: 1.2; }
+.leader-tip { fill: var(--ink-muted); }
+.part.sel .leader-line { stroke: var(--sel); }
+.part.sel .leader-tip { fill: var(--sel); }
+.lbl-moved text { paint-order: stroke; stroke: var(--board); stroke-width: 4px; stroke-linejoin: round; }
 
 /* probes on the board */
 .probe { cursor: grab; }

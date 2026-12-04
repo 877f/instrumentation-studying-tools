@@ -56,6 +56,7 @@ Values come from the solve with the meter in the circuit, so they agree with the
 - Change anything inside and the block locks again, so the student can predict the new Req.
 - The meter's probes work inside a block. **Show inside on board** draws the block's inside in a bubble above it on the main board.
 - Colors across the bench: resistance blue, current green, voltage red. A resistor or block shows its name and resistance above it, and its current (with a direction arrow) over its voltage drop ΔV below it, so labels stay about as wide as the part. When another resistor sits right below (parallel rows), current and drop share one line instead. On the main board those show while **Show values** is on; inside a block they always show.
+- Labels never overlap. A part's text comes in blocks (the name and value; the current and drop). A block that would cover another label, another part or a connection dot moves to the nearest clear spot, right beside its part if there's room, otherwise further out with a thin leader line and arrow pointing back at its part (also when it lands nearer another part than its own). Parts already on the board keep their labels where they were; the part added later is the one whose labels move (`js/views/labels.js`, sizes estimated from the fonts, tests in `tests/circuit/labels.test.mjs`).
 
 Under the hood, `buildNetlist()` flattens each block before solving: inner parts become `Req1/R2`, and two hidden wires join `Req1.a` and `Req1.b` to the inner ports. `js/core/blocks.js` works out Req (a 1 A test source between A and B), grades guesses and builds the KCL/KVL lines; `tests/circuit/blocks.test.mjs` checks them against the hand calculation.
 
@@ -100,6 +101,7 @@ js/meter/fuse.js            SAFE / OVER SPEC / SURVIVABLE ≤30 s / FUSE BLOWS
 js/meter/mismatch.js        setup mistakes: lead in the wrong jack, ammeter across a part, ohms on a live circuit…
 js/views/symbols.js         part geometry, symbols, wire routing, color bands
 js/views/schematic.js       renders the board, finds what's under a point
+js/views/labels.js          keeps labels clear of each other and of parts (leader lines)
 js/views/meter-face.js      draws the meter
 js/app.js                   editor state, panels, undo, autosave
 js/demo.js                  the teacher demo circuit and its steps

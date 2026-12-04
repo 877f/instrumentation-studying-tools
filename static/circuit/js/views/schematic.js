@@ -3,6 +3,7 @@
 
 import { shapeOf, pinPos, labelSpots, wirePoints, pathD, splitPoly, nearestOn, pointAt, polyLength, rotate, WIRE_CSS } from './symbols.js';
 import { formatEng } from '../core/units.js';
+import { groupLines, placeLabels } from './labels.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -143,18 +144,21 @@ export function renderBoard(s) {
   }
   out.push('</g>');
 
-  // parts
-  out.push('<g class="parts">');
-  for (const c of circuit.components) {
-    if (c.type === 'junction') continue;
-    out.push(partSVG(c, {
+  // parts, with their labels moved clear of each other (views/labels.js)
+  const parts = circuit.components.filter((c) => c.type !== 'junction').map((c) => {
+    const o = {
       sel: sel.kind === 'comp' && sel.id === c.id,
       hl: hl.has(c.id),
       info: s.blockInfo && s.blockInfo.get(c.id),
       vals: s.values ? s.values.get(c.id) : undefined,
       oneLine: s.values ? partBelow(c, circuit.components) : false,
-    }));
-  }
+      amp: s.overlay && result && result.ok ? ampText(c, result) : null,
+    };
+    return { c, o };
+  });
+  const placed = layoutLabels(parts, circuit, ix, s);
+  out.push('<g class="parts">');
+  for (const { c, o } of parts) out.push(partSVG(c, o, placed.get(c.id)));
   out.push('</g>');
 
   // Req blocks shown open on the board: their inside, drawn small in a bubble above the block
@@ -200,8 +204,6 @@ export function renderBoard(s) {
     }
   }
   out.push('</g>');
-
-  if (s.overlay && result && result.ok) out.push(overlaySVG(circuit, ix, result));
 
   // probes
   out.push('<g class="probes">');
@@ -249,9 +251,6 @@ function arrowFor(c, i) {
   return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? '→' : '←') : (dy > 0 ? '↓' : '↑');
 }
 
-/** Labels for resistors and Req blocks: the name and resistance together on one line, then the
-    current and the voltage DROP across the part, spaced apart on their own line(s).
-    vals: undefined (no live values), 'locked' (shown as ?), or { i, v } from the solve. */
 /** Is another resistor or block right under this horizontal one (parallel rows)? Then its current
     and drop go on one short line instead of two, to leave room for that part's name. */
 function partBelow(c, comps) {
@@ -260,59 +259,155 @@ function partBelow(c, comps) {
     && Math.abs(o.layout.x - c.layout.x) < 100 && o.layout.y > c.layout.y && o.layout.y - c.layout.y < 110);
 }
 
-function valuedLabels(c, val, vals, oneLine) {
+/* A part's labels are text lines, { cls, x, y, anchor, runs: [{ text, font, cls?, dx? }] }, so
+   views/labels.js can size them (font: a key of its CHAR_W) and move whole blocks of them. */
+const line = (cls, x, y, anchor, runs) => ({ cls, x, y, anchor, runs });
+
+/** Labels for resistors and Req blocks: the name and resistance together on one line, then the
+    current and the voltage DROP across the part, spaced apart on their own line(s).
+    vals: undefined (no live values), 'locked' (shown as ?), or { i, v } from the solve. */
+function valuedLines(c, val, vals, oneLine) {
   const { x, y, rot = 0 } = c.layout;
   const vertical = rot % 2 === 1;
-  const head = `<tspan class="pname">${esc(c.id)}</tspan><tspan class="pval ${val.cls}" dx="9">${esc(val.text)}</tspan>${
-    c.params && c.params.load ? '<tspan class="ptag" dx="7">LOAD</tspan>' : ''}`;
-  let I = '', V = '';
+  const head = [{ text: c.id, font: 'name', cls: 'pname' }, { text: val.text, font: 'val13', cls: `pval ${val.cls}`, dx: 9 }];
+  if (c.params && c.params.load) head.push({ text: 'LOAD', font: 'ptag', cls: 'ptag', dx: 7 });
+  let I = null, V = null;
   if (vals === 'locked') {
-    I = '<tspan class="q">I ?</tspan>';
-    V = '<tspan class="q">ΔV ?</tspan>';
+    I = [{ text: 'I ?', font: 'vals', cls: 'q' }];
+    V = [{ text: 'ΔV ?', font: 'vals', cls: 'q' }];
   } else if (vals) {
-    I = Math.abs(vals.i) < 1e-12 ? '<tspan class="iv-i">0 A</tspan>'
-      : `<tspan class="iv-i">${arrowFor(c, vals.i)} ${esc(short(Math.abs(vals.i), 'A'))}</tspan>`;
-    V = `<tspan class="tag">ΔV</tspan><tspan class="iv-v" dx="5">${esc(short(Math.abs(vals.v), 'V'))}</tspan>`;
+    I = [{ text: Math.abs(vals.i) < 1e-12 ? '0 A' : `${arrowFor(c, vals.i)} ${short(Math.abs(vals.i), 'A')}`, font: 'vals', cls: 'iv-i' }];
+    V = [{ text: 'ΔV', font: 'tag', cls: 'tag' }, { text: short(Math.abs(vals.v), 'V'), font: 'vals', cls: 'iv-v', dx: 5 }];
   }
   const box = c.type === 'reqblock' ? 5 : 0;    // a block's dashed outline needs a little more room
-  // Horizontal: current over drop, centred under the part, so the labels stay about as wide as the
-  // part itself and don't run into neighbours in a series row.
-  if (!vertical && oneLine) {
-    return `<text class="plabel" x="${x}" y="${y - 22 - box}" text-anchor="middle">${head}</text>${I ? `
-      <text class="pvals" x="${x - 7}" y="${y + 27 + box}" text-anchor="end">${I}</text>
-      <text class="pvals" x="${x + 7}" y="${y + 27 + box}" text-anchor="start">${V}</text>` : ''}`;
-  }
   if (!vertical) {
-    return `<text class="plabel" x="${x}" y="${y - 22 - box}" text-anchor="middle">${head}</text>${I ? `
-      <text class="pvals" x="${x}" y="${y + 26 + box}" text-anchor="middle">${I}</text>
-      <text class="pvals" x="${x}" y="${y + 41 + box}" text-anchor="middle">${V}</text>` : ''}`;
+    // Horizontal: current over drop, centred under the part, so the labels stay about as wide as the
+    // part itself and don't run into neighbours in a series row.
+    const out = [line('plabel', x, y - 22 - box, 'middle', head)];
+    if (I && oneLine) out.push(line('pvals', x - 7, y + 27 + box, 'end', I), line('pvals', x + 7, y + 27 + box, 'start', V));
+    else if (I) out.push(line('pvals', x, y + 26 + box, 'middle', I), line('pvals', x, y + 41 + box, 'middle', V));
+    return out;
   }
   const lx = x + 24 + box;
-  if (!I) return `<text class="plabel" x="${lx}" y="${y + 5}">${head}</text>`;
-  return `<text class="plabel" x="${lx}" y="${y - 15}">${head}</text>
-    <text class="pvals" x="${lx}" y="${y + 5}">${I}</text>
-    <text class="pvals" x="${lx}" y="${y + 23}">${V}</text>`;
+  if (!I) return [line('plabel', lx, y + 5, 'start', head)];
+  return [line('plabel', lx, y - 15, 'start', head), line('pvals', lx, y + 5, 'start', I), line('pvals', lx, y + 23, 'start', V)];
 }
 
-function partSVG(c, { sel, hl, info, vals, oneLine }) {
+/** What a part shows as its value (Req blocks and the Thevenin preview have their own). */
+function valueOf(c, info) {
+  return c.type === 'reqblock' ? blockLabel(info)
+    : c.thShort ? { text: 'shorted', cls: '' } : c.thGhost && c.type !== 'resistor' ? { text: 'open', cls: '' }
+      : { text: valueLabel(c), cls: c.type === 'resistor' ? 'r' : '' };
+}
+
+/** With "Show values" on: the current through the other two-pin parts (supplies, switches, LEDs).
+    Resistors and blocks carry their own current and drop labels (valuedLines). */
+function ampText(c, result) {
+  const r = result.components[c.id];
+  if (!r || VALUED.has(c.type) || Object.keys(shapeOf(c.type).pins).length !== 2 || Math.abs(r.i) < 1e-12) return null;
+  return `${arrowFor(c, r.i)} ${short(Math.abs(r.i), 'A')}`;
+}
+
+/** Every text line drawn next to part c. */
+function partLines(c, { info, vals, oneLine, amp }) {
+  if (c.type === 'ground' || c.type === 'junction') return [];
+  const val = valueOf(c, info);
+  if (VALUED.has(c.type)) return valuedLines(c, val, vals, oneLine);
+  const lab = labelSpots(c);
+  const out = [line('pname', ...lab.name, [{ text: c.id, font: 'name' }])];
+  if (val.text) out.push(line(`pval ${val.cls}`.trim(), ...lab.value, [{ text: val.text, font: 'val' }]));
+  if (amp) out.push(line('amp', lab.value[0], lab.value[1] + 16, lab.value[2], [{ text: amp, font: 'vals' }]));
+  return out;
+}
+
+function lineSVG(t) {
+  const plain = t.runs.length === 1 && !t.runs[0].cls;
+  const body = plain ? esc(t.runs[0].text)
+    : t.runs.map((r) => `<tspan${r.cls ? ` class="${r.cls}"` : ''}${r.dx ? ` dx="${r.dx}"` : ''}>${esc(r.text)}</tspan>`).join('');
+  return `<text class="${t.cls}" x="${r1(t.x)}" y="${r1(t.y)}" text-anchor="${t.anchor}">${body}</text>`;
+}
+
+/** A leader from a moved label block back to its part, with the arrow at the part. */
+function leaderSVG([x0, y0, x1, y1]) {
+  const L = Math.hypot(x1 - x0, y1 - y0) || 1;
+  const ux = (x1 - x0) / L, uy = (y1 - y0) / L;
+  const bx = x1 - ux * 7, by = y1 - uy * 7;
+  return `<g class="leader"><path class="leader-line" d="M${r1(x0)} ${r1(y0)}L${r1(bx)} ${r1(by)}"/><path class="leader-tip" d="M${r1(x1)} ${r1(y1)}L${
+    r1(bx - uy * 3.5)} ${r1(by + ux * 3.5)}L${r1(bx + uy * 3.5)} ${r1(by - ux * 3.5)}Z"/></g>`;
+}
+
+/** A part's hit box on the board (rotated into place). */
+export function partBox(c) {
+  const [hx, hy, hw, hh] = shapeOf(c.type).hit;
+  const a = rotate([hx, hy], c.layout.rot), b = rotate([hx + hw, hy + hh], c.layout.rot);
+  const { x, y } = c.layout;
+  return { x0: x + Math.min(a[0], b[0]), y0: y + Math.min(a[1], b[1]), x1: x + Math.max(a[0], b[0]), y1: y + Math.max(a[1], b[1]) };
+}
+
+/**
+ * Where every part's label blocks go so no label covers another label or a part (views/labels.js).
+ * parts: [{ c, o }] as rendered. Returns Map id → [{ lines, dx, dy, leader }].
+ */
+export function layoutLabels(parts, circuit, ix, s = {}) {
+  const obstacles = [], blocks = [], segments = [];
+  for (const { c } of parts) if (c.type !== 'junction') obstacles.push({ box: partBox(c), part: c.id });
+  if (s.bubble) {
+    for (const c of circuit.components) {
+      if (c.type !== 'reqblock' || !c.expanded) continue;
+      const g = bubbleGeom(c);
+      obstacles.push({ box: { x0: g.left, y0: g.top, x1: g.left + g.W, y1: g.top + g.H }, part: c.id });
+    }
+  }
+  for (const c of circuit.components) {
+    if (!c.port) continue;      // the Thevenin preview's A and B
+    const [x, y] = pinPos(c, Object.keys(shapeOf(c.type).pins)[0]);
+    obstacles.push({ box: c.id === 'B' ? { x0: x - 8, y0: y - 9, x1: x + 24, y1: y + 9 } : { x0: x - 24, y0: y - 9, x1: x + 8, y1: y + 9 }, part: c.id });
+  }
+  for (const w of circuit.wires) {
+    const pts = ix.route(w);
+    if (pts) for (let i = 1; i < pts.length; i++) segments.push([...pts[i - 1], ...pts[i]]);
+  }
+  for (const c of circuit.components) {
+    for (const pin of Object.keys(shapeOf(c.type).pins)) {
+      const [x, y] = pinPos(c, pin);
+      // connection points stay visible; a part's leads count as wire
+      obstacles.push({ box: { x0: x - 4, y0: y - 4, x1: x + 4, y1: y + 4 }, part: c.id });
+      if (c.type !== 'junction') segments.push([x, y, c.layout.x, c.layout.y]);
+    }
+  }
+  for (const { c, o } of parts) {
+    for (const g of groupLines(partLines(c, o))) blocks.push({ box: g.box, boxes: g.boxes, owner: partBox(c), part: c.id, lines: g.lines });
+  }
+  const spots = placeLabels(blocks, obstacles, segments);
+  const out = new Map();
+  blocks.forEach((k, i) => {
+    if (!out.has(k.part)) out.set(k.part, []);
+    out.get(k.part).push({ lines: k.lines, ...spots[i] });
+  });
+  return out;
+}
+
+/** placed: the part's label blocks from layoutLabels; without it (the placement ghost) labels sit
+    where they normally go. */
+function partSVG(c, o, placed) {
+  const { info } = o;
   const s = shapeOf(c.type);
   const { x, y, rot = 0 } = c.layout;
   const [hx, hy, hw, hh] = s.hit;
-  const lab = labelSpots(c);
-  const showLabels = c.type !== 'ground' && c.type !== 'junction';
   // thGhost / thShort: the Thevenin preview's display-only flags (a removed load, a source zeroed to a short or an open)
-  const cls = ['part', `t-${c.type}`, sel ? 'sel' : '', hl ? 'hl' : '', c.style ? `s-${c.style}` : '',
+  const cls = ['part', `t-${c.type}`, o.sel ? 'sel' : '', o.hl ? 'hl' : '', c.style ? `s-${c.style}` : '',
     c.thGhost ? 'th-ghost' : '', c.thShort ? 'th-short' : ''].join(' ');
-  const val = c.type === 'reqblock' ? blockLabel(info)
-    : c.thShort ? { text: 'shorted', cls: '' } : c.thGhost && c.type !== 'resistor' ? { text: 'open', cls: '' }
-      : { text: valueLabel(c), cls: c.type === 'resistor' ? 'r' : '' };
+  const labels = (placed || [{ lines: partLines(c, o), dx: 0, dy: 0, leader: null }]).map((b) => {
+    const text = b.lines.map(lineSVG).join('');
+    if (!b.dx && !b.dy) return text;
+    return `${b.leader ? leaderSVG(b.leader) : ''}<g class="lbl-moved" transform="translate(${r1(b.dx)} ${r1(b.dy)})">${text}</g>`;
+  }).join('');
   return `<g class="${cls}" data-hit="comp" data-id="${esc(c.id)}">
     <g transform="translate(${x} ${y}) rotate(${rot * 90})">
       <rect class="part-hit" x="${hx - 4}" y="${hy - 4}" width="${hw + 8}" height="${hh + 8}" rx="6"/>
       ${c.thShort ? '<path class="ink" d="M0 -40V40"/>' : s.draw(c.type === 'led' && info ? { ...c, live: info } : c)}
     </g>
-    ${VALUED.has(c.type) ? valuedLabels(c, val, vals, oneLine) : showLabels ? `<text class="pname" x="${lab.name[0]}" y="${lab.name[1]}" text-anchor="${lab.name[2]}">${esc(c.id)}</text>
-    <text class="pval ${val.cls}" x="${lab.value[0]}" y="${lab.value[1]}" text-anchor="${lab.value[2]}">${esc(val.text)}</text>` : ''}
+    ${labels}
   </g>`;
 }
 
@@ -328,22 +423,6 @@ export function bubbleGeom(c) {
   }
   const left = x - W / 2, top = y - 48 - H;
   return { left, top, W, H, k, ib, lines: [[x - 33, y - 17, left + 8, top + H], [x + 33, y - 17, left + W - 8, top + H]] };
-}
-
-function overlaySVG(circuit, ix, result) {
-  const out = ['<g class="overlay">'];
-  // Current through the other two-pin parts (supplies, switches). Resistors and blocks carry their
-  // own current and voltage-drop labels (see valuedLabels), so nothing here sits on a resistor's pin.
-  for (const c of circuit.components) {
-    const r = result.components[c.id];
-    const pins = Object.keys(shapeOf(c.type).pins);
-    if (!r || pins.length !== 2 || VALUED.has(c.type) || Math.abs(r.i) < 1e-12) continue;
-    const lab = labelSpots(c);
-    const [x, y, anchor] = lab.value;
-    out.push(`<text class="amp" x="${x}" y="${y + 16}" text-anchor="${anchor}">${arrowFor(c, r.i)} ${esc(short(Math.abs(r.i), 'A'))}</text>`);
-  }
-  out.push('</g>');
-  return out.join('');
 }
 
 /** Bounding box of everything on the board, for "fit". */
