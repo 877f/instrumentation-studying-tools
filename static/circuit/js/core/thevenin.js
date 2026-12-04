@@ -38,7 +38,7 @@ export function thevenin(circuit, a, b, opts = {}) {
 
   const L = opts.load ? net.comps.find((c) => c.id === opts.load) : null;
   const spans = L && ((L.pins.a === na && L.pins.b === nb) || (L.pins.a === nb && L.pins.b === na));
-  const load = spans ? { id: L.id, R: L.params.R } : null;
+  const load = spans ? { id: L.id, R: Number.isFinite(L.params.R) ? L.params.R : null } : null;   // a capacitor has no R
 
   // The full circuit, to compare the equivalent against and to spot a supply in current limit.
   const full = solve(circuit, { registry });
@@ -79,7 +79,7 @@ export function thevenin(circuit, a, b, opts = {}) {
     zeroed: sources.map((c) => ({ id: c.id, how: c.type === 'vsource' ? 'short' : 'open', r: c.type === 'vsource' ? c.params.r : null })),
     IN: Number.isFinite(Rth) && Rth > 0 ? Vth / Rth : null,
   };
-  if (load && Number.isFinite(Rth)) {
+  if (load && load.R > 0 && Number.isFinite(Rth)) {
     const IL = Vth / (Rth + load.R);
     out.withLoad = { IL, VL: IL * load.R };
     if (full.ok) out.withLoad.actual = { IL: full.components[load.id].i, VL: full.components[load.id].v };

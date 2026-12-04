@@ -17,7 +17,7 @@ const Q = { V: 'q-v', A: 'q-i', 'Ω': 'q-r', W: 'q-p' };
 
 /** Formula lines: each line a list of strings and { q: 'v'|'i'|'r'|'p', t }. "_x" becomes a subscript. */
 export function eqHTML(lines) {
-  const s = (t) => esc(t).replace(/_(\w+)/g, '<sub>$1</sub>');
+  const s = (t) => esc(t).replace(/_(\w+)/g, '<sub>$1</sub>').replace(/\^\(([^)]*)\)/g, '<sup>$1</sup>');
   return `<div class="eq">${lines.map((l) => `<div>${l.map((x) => (typeof x === 'string' ? s(x)
     : `<span class="q-${x.q}">${s(x.t)}</span>`)).join('')}</div>`).join('')}</div>`;
 }
@@ -387,5 +387,71 @@ export function fusePanel(ctx, fuses) {
         <p>${head}: carrying ${PCT(Math.abs(f.I) / f.rating)} of it.${f.verdict.tier === 'near' ? ' A little more and it blows.' : ''}</p></div></div>`;
     }
   }
+  return h;
+}
+
+/* ------------------------------------------------------------------ capacitors and RC */
+
+/** The charge (solid) and discharge (dashed) curves from 0 to 5 τ, with 1 τ … 5 τ marked. */
+function rcGraph(a) {
+  const W = 310, H = 160, x0 = 54, x1 = 300, y0 = 14, y1 = 124;
+  const X = (t) => x0 + ((x1 - x0) * t) / (5 * a.tau);
+  const Y = (v) => y1 - ((y1 - y0) * v) / Math.abs(a.V || 1);
+  const n = 80;
+  const pts = (f) => Array.from({ length: n + 1 }, (_, k) => {
+    const t = (5 * a.tau * k) / n;
+    return `${X(t).toFixed(1)},${Y(Math.abs(f(t))).toFixed(1)}`;
+  }).join(' ');
+  const V = Math.abs(a.V);
+  const grid = [1, 2, 3, 4, 5].map((k) => `<path class="g" d="M${X(k * a.tau).toFixed(1)} ${y0}V${y1}"/>
+    <text class="ax" x="${X(k * a.tau).toFixed(1)}" y="${y1 + 14}" text-anchor="middle">${k}τ</text>`).join('');
+  const m1 = { x: X(a.tau), y: Y(V * (1 - Math.exp(-1))) };
+  return `<svg class="rcgraph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Charging toward ${esc(f3(V, 'V'))} with a time constant of ${esc(f3(a.tau, 's'))}">
+    ${grid}<path class="axis" d="M${x0} ${y0}V${y1}H${x1}"/>
+    <path class="g" d="M${x0} ${Y(V)}H${x1}"/>
+    <polyline class="chg" points="${pts((t) => V * (1 - Math.exp(-t / a.tau)))}"/>
+    <polyline class="dis" points="${pts((t) => V * Math.exp(-t / a.tau))}"/>
+    <circle class="dot" cx="${m1.x.toFixed(1)}" cy="${m1.y.toFixed(1)}" r="3.5"/>
+    <text class="ax v" x="${x0 - 4}" y="${Y(V) + 4}" text-anchor="end">${esc(f3(V, 'V'))}</text>
+    <text class="ax" x="${x0 - 4}" y="${y1 + 4}" text-anchor="end">0</text>
+    <text class="ax pct" x="${(m1.x + 6).toFixed(1)}" y="${(m1.y + 14).toFixed(1)}">63.2 %</text>
+    <text class="ax" x="${x1}" y="${H - 2}" text-anchor="end">1τ = ${esc(f3(a.tau, 's'))}</text>
+  </svg>`;
+}
+
+/** a: analyzeRC() output; t: the time asked about, in seconds (null: 1 τ). */
+export function rcPanel(ctx, a, t) {
+  if (!a) return '';
+  let h = `<div class="card-head"><span class="label">Capacitor · RC</span><span class="model">${esc(show(a.id))} · ${esc(f3(a.C, 'F'))}</span></div>`;
+  if (a.error) return `${h}<p class="help small">${esc(a.error)}</p>`;
+  h += `<p class="help small">At DC, once it has charged, a capacitor is an open circuit: no current flows, and it holds
+    ${esc(f3(Math.abs(a.V), 'V'))}. The rest of the circuit, seen from its pins, is a Thevenin source: that’s what charges it.</p>`;
+  const F = ctx.formulas;
+  const rr = answerRow(ctx, 'rc-r', 'R it charges through', a.R, 'Ω',
+    'Look back from the capacitor’s two pins with the supply shorted. Which resistors does it see, and how are they connected?');
+  const vv = answerRow(ctx, 'rc-v', 'Voltage it charges toward', Math.abs(a.V), 'V',
+    'Take the capacitor out. What voltage is left across its two pins?');
+  const tt = answerRow(ctx, 'rc-tau', 'Time constant τ', a.tau, 's', 'Multiply the resistance by the capacitance, in farads.');
+  h += rr.html + vv.html + tt.html;
+  if (tt.open && F) {
+    h += eqHTML([['τ = ', { q: 'r', t: 'R' }, ' × C = ', tv('r', a.R, 'Ω'), ' × ', esc(f3(a.C, 'F')), ' = ', f3(a.tau, 's')]]);
+  }
+  if (!(rr.open && vv.open && tt.open)) return h;
+  h += `<h3 class="eq-h">Charging (solid) and discharging (dashed)</h3>${rcGraph(a)}
+    <table class="whatif"><thead><tr><th>Time</th><th>Charged</th><th>v<sub>C</sub></th></tr></thead><tbody>${a.marks.map((m) =>
+    `<tr><td>${m.n}τ = ${esc(f3(m.t, 's'))}</td><td>${m.pct.toFixed(1)} %</td><td class="q-v">${esc(f3(Math.abs(m.v), 'V'))}</td></tr>`).join('')}</tbody></table>
+    <p class="help small">After 5 τ it counts as full. Discharging is the mirror image: it falls to 36.8 % after 1 τ.</p>`;
+  const T = t ?? a.tau;
+  const vc = Math.abs(a.V) * (1 - Math.exp(-T / a.tau)), vd = Math.abs(a.V) * Math.exp(-T / a.tau);
+  h += `<label class="field inline"><span>At time t</span><input class="num rcin" data-rc-t value="${esc(f3(T, 's'))}" autocomplete="off" spellcheck="false"></label>`;
+  const cr = answerRow(ctx, 'rc-vt', 'Charging, v<sub>C</sub> at t', vc, 'V',
+    'It closes the gap to the final voltage by 63.2 % every τ. Work out t ÷ τ first.');
+  h += cr.html;
+  if (cr.open && F) {
+    h += eqHTML([[{ q: 'v', t: 'v_C' }, ' = ', { q: 'v', t: 'V' }, ' × (1 − e^(−t ÷ τ))'],
+      ['  = ', tv('v', Math.abs(a.V), 'V'), ` × (1 − e^(−${(+(T / a.tau).toPrecision(3))})) = `, tv('v', vc, 'V')]]);
+  }
+  h += `<div class="arow"><span class="alabel">Discharging from full, at t</span><b class="aval q-v">${cr.open ? esc(f3(vd, 'V')) : '?'}</b></div>
+    <p class="help small">The discharge assumes the supply is switched off (a short), so it drains back through the same resistance.</p>`;
   return h;
 }

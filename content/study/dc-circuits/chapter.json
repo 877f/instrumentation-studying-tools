@@ -226,6 +226,29 @@
         {"front": "Voltage across a blown fuse", "back": "The full supply voltage: it's an open in series"},
         {"front": "Sizing a fuse", "back": "At least 1.25 × the normal current, then the next standard rating up"}
       ]
+    },
+    {
+      "id": "8",
+      "title": "Capacitors and RC",
+      "topics": "A capacitor at DC · the RC time constant · charging and discharging curves · 63.2 % and 5 τ",
+      "learn": {
+        "explain": [
+          "A capacitor is two plates with an insulator between them. It stores charge: Q = C × V. Capacitance C is in farads; real parts are usually microfarads (µF), nanofarads (nF) or picofarads (pF).",
+          "At DC, once it has charged, no current flows through a capacitor: it acts as an open circuit, and it holds whatever voltage the circuit puts across it. That's what the Circuit Bench shows on the board.",
+          "Charging takes time. Through a resistor R, the time constant is τ = R × C (ohms × farads = seconds). Each τ, the capacitor closes 63.2 % of the gap to its final voltage: 63.2 % after 1 τ, 86.5 % after 2 τ, 95 % after 3 τ, and 99.3 % after 5 τ, which counts as fully charged.",
+          "Discharging is the mirror image: it loses 63.2 % of what's left each τ, down to 36.8 % after 1 τ. If other resistors are around it, the R in τ is the resistance the capacitor sees from its two pins with the supply shorted: its Thevenin resistance."
+        ],
+        "example": {"type": "rc_charge", "params": {"r": 10000, "c": 0.0001, "vs": 12, "n": 1}, "title": "12 V through 10 kΩ into 100 µF, after 1 τ"},
+        "bench": {"label": "Open the RC circuit on the bench", "href": "/tools/circuit/bench#ex=rc"}
+      },
+      "flashcards": [
+        {"front": "A capacitor at DC, once charged", "back": "An open circuit: no current flows"},
+        {"front": "RC time constant", "back": "τ = R × C, in seconds"},
+        {"front": "Charged after 1 τ", "back": "63.2 % of the final voltage"},
+        {"front": "Fully charged", "back": "After 5 τ (99.3 %)"},
+        {"front": "Charging voltage", "back": "v_C = V_s × (1 − e^(−t ÷ τ))"},
+        {"front": "Discharging voltage", "back": "v_C = V_0 × e^(−t ÷ τ)"}
+      ]
     }
   ]
 }

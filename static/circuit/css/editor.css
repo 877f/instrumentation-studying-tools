@@ -334,7 +334,7 @@ select.tbtn option { color: #17191b; }
 .tools-card .eq { overflow-x: auto; }
 .tools-card .eq > div { white-space: pre-wrap; }
 .tools-card .eq span { white-space: nowrap; }
-.tools-card .eq sub, .arow sub { font-size: .75em; }
+.tools-card .eq sub, .arow sub, .tools-card .eq sup { font-size: .75em; }
 .arow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 8px; }
 .arow .alabel { font: 650 14.5px var(--f-sans); }
 .arow .aval { font: 700 18px var(--f-mono); }
@@ -376,6 +376,16 @@ select.tbtn option { color: #17191b; }
 .board .part.just-blown .fuse-body { animation: fuseflash 1.5s ease-out; }
 @keyframes fuseflash { 0% { fill: #fff3b0; stroke: #ff9500; } 30% { fill: #ff9500; } 100% { fill: var(--board); } }
 @media (prefers-reduced-motion: reduce) { .board .part.just-blown .fuse-body { animation: none; } }
+
+/* RC graph */
+.rcgraph { display: block; width: 100%; max-width: 340px; margin: 6px 0 4px; color: var(--ink); }
+.rcgraph .axis { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.rcgraph .g { fill: none; stroke: var(--hairline); stroke-width: 1; }
+.rcgraph .chg { fill: none; stroke: var(--c-v); stroke-width: 2.4; stroke-linejoin: round; }
+.rcgraph .dis { fill: none; stroke: var(--c-v); stroke-width: 1.8; stroke-dasharray: 6 4; opacity: .7; }
+.rcgraph .dot { fill: var(--c-v); }
+.rcgraph .ax { font: 600 11px var(--f-mono); fill: var(--ink-muted); }
+.rcgraph .ax.v, .rcgraph .ax.pct { fill: var(--c-v); }
 
 /* Thevenin */
 .thsteps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }

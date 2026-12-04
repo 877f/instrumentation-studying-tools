@@ -68,6 +68,10 @@ export const SHAPES = {
       + (c.params.blown ? '<path class="ink thin" d="M-20 0H-7M7 0H20"/><path class="fuse-scorch" d="M-7 -5l4 5-4 5M7 -5l-4 5 4 5"/>'
         : '<path class="ink thin" d="M-20 0H20"/>'),
   },
+  capacitor: {
+    pins: { a: [-40, 0], b: [40, 0] }, axis: 'x', hit: [-22, -20, 44, 40],
+    draw: () => '<path class="ink" d="M-40 0H-6M6 0H40"/><path class="ink plate" d="M-6 -16V16M6 -16V16"/>',
+  },
   ground: {
     pins: { g: [0, -20] }, axis: 'y', hit: [-16, -10, 32, 24],
     draw: () => '<path class="ink" d="M0 -20V0M-14 0H14M-9 5H9M-4 10H4"/>',

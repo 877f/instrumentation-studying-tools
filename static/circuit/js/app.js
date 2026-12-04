@@ -21,7 +21,8 @@ import { ledResistor, seriesResistorOf } from './core/ledcalc.js';
 import { buildNetlist } from './core/netlist.js';
 import { VF, COLORS } from './components/led.js';
 import { RATINGS as FUSE_RATINGS } from './components/fuse.js';
-import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, fusePanel, gradeAnswer } from './views/tools.js';
+import { analyzeRC } from './core/rc.js';
+import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, fusePanel, rcPanel, gradeAnswer } from './views/tools.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
@@ -43,6 +44,7 @@ const PALETTE = [
   { key: 'pot', label: 'Pot', type: 'pot', hint: 'Place a potentiometer: drag its wiper arrow to turn it' },
   { key: 'led', label: 'LED', type: 'led', hint: 'Place an LED: the triangle (+) side is the anode' },
   { key: 'fuse', label: 'Fuse', type: 'fuse', hint: 'Place a fuse: it blows open when the current passes its rating' },
+  { key: 'capacitor', label: 'Capacitor', type: 'capacitor', hint: 'Place a capacitor: open at DC once charged; the RC panel shows the charge' },
   { key: 'switch', label: 'Switch', type: 'switch' },
   { key: 'ground', label: 'Ground', type: 'ground' },
 ];
@@ -73,6 +75,7 @@ const S = {
   potSliding: false,                       // the inspector's wiper slider is being dragged (don't rebuild it)
   ledCalc: { vs: null, if: null },         // the LED panel's calculator inputs (null: from the circuit)
   justBlown: null,                         // ids of fuses that just blew, flashed on the board for a moment
+  rcT: null,                               // the RC panel's "at time t" (s); null: 1 τ
   view: { x: -60, y: -40, scale: 1 },
   pending: null,                           // wire being drawn: { from: term, to: [x,y], fresh: junction id or null }
   probeDrag: null,
@@ -390,6 +393,13 @@ function example(name) {
     add('ground', 100, 300, 0);
     w('V1.p', 'R1.a', 'vh'); w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('J1.j', 'R3.a', 'hv');
     w('R2.b', 'V1.n', 'hv'); w('R3.b', 'R2.b'); w('GND1.g', 'V1.n');
+  } else if (name === 'rc') {
+    // 12 V → R1 10 kΩ → C1 100 µF to ground: τ = 10k × 100µ = 1 s. Steady state: 12 V across C1, no current.
+    add('vsource', 100, 200, 0, { ...PRESETS.bench });
+    add('resistor', 200, 120, 0, { R: 10000, Pmax: 0.25 });
+    add('capacitor', 300, 200, 1, { C: 100e-6 });
+    add('ground', 100, 320, 0);
+    w('V1.p', 'R1.a', 'vh'); w('R1.b', 'C1.a', 'hv'); w('C1.b', 'V1.n', 'vh'); w('GND1.g', 'V1.n');
   } else if (name === 'fuse') {
     // 12 V (3 A limit) → F1 1 A → two lamps, R1 24 Ω and R2 48 Ω: 0.5 + 0.25 = 750 mA, SAFE.
     // S1 is a fault: close it and it shorts the load, the supply pushes 3 A, and F1 blows.
@@ -831,6 +841,14 @@ function renderInspector(m) {
         ['Voltage across', esc(short(Math.abs(cr.v), 'V')), 'q-v']]) : ''}
       <p class="help small">A fuse is a thin wire (about ${esc(short(0.1 / p.rating, 'Ω'))} here) that melts open when the current passes its rating,
         protecting the wiring after it. To check one with a meter: about 0 V across a good fuse, the full voltage across a blown one.</p>`;
+  } else if (c.type === 'capacitor') {
+    const ex = cr && cr.extra;
+    body = `${field('Capacitance', 'C', short(p.C, 'F'), { unit: 'F', help: 'Type 100u, 4.7n, 22p or 1000µ' })}
+      ${locked ? RESULT_LOCKED : ''}
+      ${ex ? liveRows([['Voltage across', esc(short(Math.abs(cr.v), 'V')), 'q-v'], ['Current (charged)', '0 A', 'q-i'],
+        ['Charge Q = C × V', esc(short(Math.abs(ex.Q), 'C'))], ['Energy stored', esc(short(ex.E, 'J'))]]) : ''}
+      <p class="help small">The bench solves DC steady state: after it has charged, no current flows through a capacitor, so it acts as an
+        open circuit. The RC panel shows the charge on the way there.</p>`;
   } else if (c.type === 'switch') {
     body = `<div class="row-btns"><button class="btn primary" data-act="toggle">${p.closed ? 'Open the switch' : 'Close the switch'}</button></div>
       <p class="help">It's ${p.closed ? 'closed (conducting)' : 'open (no connection)'}. Double-click it on the board to flip it.</p>
@@ -1123,6 +1141,7 @@ function renderTools(m) {
     dividerPanel(ctx, analyzeDivider(S.circuit, m.base, { registry })),
     ledPanel(ctx, ledInput(m)),
     fusePanel(ctx, fuseInput(m)),
+    rcPanel(ctx, analyzeRC(S.circuit, S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null, { registry }), S.rcT),
     potPanel(ctx, potUse(S.circuit, m.base, S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null, { registry })),
     bridgePanel(ctx, analyzeBridge(S.circuit, m.base, { registry }), S.bridgeUnknown),
     S.thOpen && S.thIn ? theveninPanel(ctx, S.thIn, S.thStep) : hasSource ? theveninClosed() : '',
@@ -1626,7 +1645,7 @@ function onPanelChange(e) {
     const key = t.dataset.param;
     if (key === 'ilimit' && raw === '') { commit(() => { c.params.ilimit = null; }); return; }
     const v = parseEng(raw);
-    const bad = v === null || (['R', 'ilimit', 'Vf', 'Irated', 'Imax', 'Vrmax'].includes(key) && !(v > 0)) || (key === 'r' && v < 0);
+    const bad = v === null || (['R', 'ilimit', 'Vf', 'Irated', 'Imax', 'Vrmax', 'C'].includes(key) && !(v > 0)) || (key === 'r' && v < 0);
     if (bad) {
       t.classList.add('bad');
       t.setCustomValidity('Use a number like 4.7k, 220 or 1M');
@@ -1750,6 +1769,12 @@ async function boot() {
   tools.addEventListener('change', (e) => {
     if (e.target.matches('[data-bridge-unknown]')) { S.bridgeUnknown = e.target.value; render(); }
     if (e.target.matches('[data-th-terms]')) { S.thTerms = e.target.value; S.thStep = null; render(); }
+    if (e.target.matches('[data-rc-t]')) {
+      const v = parseEng(e.target.value);
+      if (v === null || !(v >= 0)) { e.target.classList.add('bad'); return; }
+      S.rcT = v;
+      render();
+    }
     if (e.target.matches('[data-led-calc]')) {
       const v = parseEng(e.target.value);
       if (v === null || !(v > 0)) { e.target.classList.add('bad'); return; }

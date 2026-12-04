@@ -13,6 +13,7 @@ every generator, the Learn tabs, the formula page and the API.
 5. API              end to end through Flask's test client.
 """
 import json
+import math
 import random
 import sys
 
@@ -26,7 +27,7 @@ DC_PROBLEMS = sys.modules["study_dc_circuits"]
 GEO = BY_ID["geometry-ch2"]
 N = 200
 # Sections planned for later phases (formula-page links to them show "coming soon" until they exist).
-PLANNED = {"8", "9", "10"}
+PLANNED = {"9", "10"}
 failures, passed = [], [0]
 
 
@@ -104,6 +105,13 @@ HAND = [
     ("fuse_fault", {"vs": 12, "r1": 10, "r2": 14, "rating": 1}, "1.20 A", 1.2),                    # 12 ÷ 10 once R2 shorts
     ("fuse_size", {"vs": 12, "r1": 24, "r2": 48}, "1.00 A", 1),                                    # 1.25 × 0.75 = 0.9375 → 1 A
     ("fuse_size", {"vs": 12, "r1": 10, "r2": 30}, "2.00 A", 2),                                    # 1.6 A × 1.25 = 2.0 → 2 A
+    # RC: τ = R × C; charging V(1 − e^(−t/τ)); discharging V e^(−t/τ)
+    ("rc_tau", {"r": 10000, "c": 100e-6}, "1.00 s", 1),
+    ("rc_tau", {"r": 4700, "c": 220e-6}, "1.03 s", 4700 * 220e-6),                                 # 1.034 s
+    ("rc_charge", {"r": 10000, "c": 100e-6, "vs": 12, "n": 1}, "7.59 V", 12 * (1 - math.exp(-1))),  # 63.2 % of 12 V
+    ("rc_charge", {"r": 10000, "c": 100e-6, "vs": 12, "n": 2}, "10.4 V", 12 * (1 - math.exp(-2))),  # 86.5 %
+    ("rc_discharge", {"r": 10000, "c": 100e-6, "vs": 12, "n": 0.5}, "7.28 V", 12 * math.exp(-0.5)),
+    ("rc_full", {"r": 1000, "c": 470e-6}, "2.35 s", 2.35),                                         # 5 × 0.47 s
 ]
 
 
@@ -233,6 +241,8 @@ def learn_tests():
     check(bench_vf == DC_PROBLEMS.LED_VF, f"LED forward voltages differ: bench {bench_vf}, study {DC_PROBLEMS.LED_VF}")
     ex7 = next(s for s in d["sections"] if s["id"] == "7")["learn"]["example"]
     check(ex7["answer"] == "1.20 A" and "blows" in ex7["notes"][0], f"fuse worked example: {ex7['answer']} {ex7['notes']}")
+    ex8 = next(s for s in d["sections"] if s["id"] == "8")["learn"]["example"]
+    check(ex8["answer"] == "7.59 V", f"RC worked example: {ex8['answer']} (hand: 12 × (1 − e^−1) = 7.585 V)")
     ex3 = next(s for s in d["sections"] if s["id"] == "3")["learn"]["example"]
     check(ex3["answer"] == "6.00 V", f"loaded divider worked example: {ex3['answer']} (hand: 2k || 2k = 1k → 12 × 1k ÷ 2k)")
     check(all(s.get("learn") for s in d["sections"]), "every DC section has a Learn tab")

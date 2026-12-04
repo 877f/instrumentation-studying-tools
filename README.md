@@ -166,6 +166,8 @@ A DC circuit builder and multimeter trainer at `/tools/circuit`. It runs entirel
 
 **Fuses** (the Fuse tool) have a current rating. Past it, a fuse blows: it flashes, opens the circuit, and stays blown until **Replace**. The Fuses panel shows each fuse's current with SAFE, NEAR RATING (over 80 %) or BLOWN, like the meter's own fuse check. A good fuse reads about 0 V across it; a blown one reads the full voltage. Examples → Fuse with a fault switch.
 
+**Capacitors** (the Capacitor tool) are solved at DC steady state: once charged, no current flows, so a capacitor is an open circuit holding whatever voltage the circuit puts across it. The Capacitor · RC panel shows how it gets there: the resistance it charges through and the voltage it charges toward (the Thevenin equivalent at its pins, so it works with any resistors around it), τ = R × C, a charge and discharge graph with 1 τ to 5 τ marked, and the voltage at any time you type. Full AC support is planned; the code notes where it plugs in. Examples → RC charging.
+
 **Tool panels** appear under the meter when the circuit calls for one. Tick **This is the load** on a resistor (it gets a LOAD tag; one per circuit) and the **Loaded divider** panel shows the output with and without the load, the bleeder, load and total currents, and a table of other load values (Examples → Loaded divider with bleeder). The **Thevenin equivalent** card (Open it under the meter) works on any circuit: pick the load's two ends or the two probe points as A and B, and it walks through removing the load, the open-circuit voltage V_th, shorting the sources, R_th, and the equivalent circuit with the load put back, checked against the full circuit. Tap a step number to see that step on the board (the load faded, the supply drawn as a short). Examples → Thevenin has a 24 V circuit that works out to 18 V and 4 kΩ. The **Wheatstone bridge** panel (Examples → Wheatstone bridge, or any bridge you draw) shows the four arms, the two ratios, whether it's balanced, the output voltage, and any one resistor solved for balance, with a button to set it. **Let me guess first** (top bar) hides those answers behind a box with Check and Show me, so you work them out first; it's off until you press it. Show formulas adds each answer's formula with the numbers plugged in.
 
 ## Study guide: DC Circuits & Components
@@ -181,8 +183,9 @@ Topics from the Instrumentation, Automation & Robotics class, at `/#/study/dc-ci
 | 5 · Potentiometers | The wiper voltage as a divider; the current as a rheostat; a rheostat's most and least current |
 | 6 · LEDs | The series resistor; the current with a given resistor; the resistor's power |
 | 7 · Fuses | The current through a fuse; the current when a part shorts; sizing a fuse at 125 % |
+| 8 · Capacitors and RC | τ = RC; the voltage while charging and discharging; the time to charge fully (5 τ) |
 
-Coming next, in this order: capacitors and RC, transducers, then jumpers, wire colors and the resistor color code.
+Coming next, in this order: transducers, then jumpers, wire colors and the resistor color code.
 
 Each section opens on **Learn**: a plain-English explanation, the key formulas, one worked example, and a button that opens the matching circuit on the Circuit Bench. **Practice**, **Formulas** and **Cards** work like Geometry's. The worked example is solved by the same code that grades Practice, so its numbers can't drift from the answer key.
 

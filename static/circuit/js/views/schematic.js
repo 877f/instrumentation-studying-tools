@@ -23,6 +23,7 @@ export function valueLabel(c) {
     case 'pot': return `${short(p.R, 'Ω')} · ${Math.round((p.pos ?? 0.5) * 100)}%`;
     case 'led': return p.burned ? 'burned out' : `${p.color} · ${short(p.Vf, 'V')}`;
     case 'fuse': return `${short(p.rating, 'A')}${p.blown ? ' · blown' : ''}`;
+    case 'capacitor': return short(p.C, 'F');
     default: return '';
   }
 }

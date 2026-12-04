@@ -13,6 +13,7 @@ Sections are numbered in the order the topics were added to the site:
   5  Potentiometers: the wiper voltage as a divider, the current as a rheostat, a rheostat's range
   6  LEDs: the series resistor, the current with a given resistor, the resistor's power
   7  Fuses: the current through a fuse, the fault current when part of the load shorts, fuse sizing
+  8  Capacitors and RC: τ = RC, charging and discharging voltages, the time to charge fully
 """
 import math
 
@@ -848,6 +849,98 @@ def fuses_solve(p):
                     ["Too small and it blows in normal use; too big and it won't protect the wiring."])
 
 
+# ====================================================================== 8. Capacitors and RC
+
+CAPS = (1e-6, 2.2e-6, 4.7e-6, 10e-6, 22e-6, 47e-6, 100e-6, 220e-6, 470e-6, 1000e-6)
+TAUS = (0.5, 1, 1.5, 2, 3)            # times asked about, in time constants
+
+
+def F(x):
+    return eng(x, "F")
+
+
+def S_(x):
+    return eng(x, "s")
+
+
+def rc_gen(rng, **extra):
+    while True:
+        p = {"r": resistor(rng, 1e3, 100e3), "c": rng.choice(CAPS), **extra}
+        if 1e-3 <= p["r"] * p["c"] <= 20:     # a time constant you could watch on a meter
+            return p
+
+
+def rc_valid(p, *more):
+    keys(p, "r", "c", *more)
+    num(p, "r", 1, 1e8), num(p, "c", 1e-12, 10)
+    return True
+
+
+def tau_view(p):
+    return {"text": f"A {R(p['r'])} resistor charges a {F(p['c'])} capacitor. What is the time constant?",
+            "hint": "Multiply the resistance in ohms by the capacitance in farads. The answer is in seconds."}
+
+
+def tau_solve(p):
+    tau = p["r"] * p["c"]
+    return Solution(Elec(tau, "time"), ["τ = R × C", f"τ = {R(p['r'])} × {F(p['c'])}", f"τ = {eng3(tau, 's')}"],
+                    ["After 1 τ the capacitor is at 63.2 % of the way to its final voltage."])
+
+
+def chg_view(p):
+    tau = p["r"] * p["c"]
+    return {"text": f"A {V(p['vs'])} supply charges an empty {F(p['c'])} capacitor through {R(p['r'])}. What is the capacitor's "
+                    f"voltage {S_(p['n'] * tau)} after the switch closes?",
+            "hint": "Find the time constant first, then how many time constants have passed. Charging closes 63.2 % of the gap each τ."}
+
+
+def chg_solve(p):
+    tau = p["r"] * p["c"]
+    t = p["n"] * tau
+    v = p["vs"] * (1 - math.exp(-t / tau))
+    return Solution(Elec(v, "voltage", slips=[(p["vs"] * math.exp(-t / tau), "That's the discharging curve. Charging rises "
+                                                                              "toward the supply: 1 − e^(−t ÷ τ).")]),
+                    [f"τ = R × C = {R(p['r'])} × {F(p['c'])} = {mid(tau, 's')}",
+                     f"t ÷ τ = {mid(t, 's')} ÷ {mid(tau, 's')} = {fmt_num(t / tau, 4)}",
+                     f"v_C = V_s × (1 − e^(−t ÷ τ)) = {V(p['vs'])} × (1 − e^(−{fmt_num(t / tau, 4)}))",
+                     f"v_C = {eng3(v, 'V')}"])
+
+
+def dis_view(p):
+    tau = p["r"] * p["c"]
+    return {"text": f"A {F(p['c'])} capacitor charged to {V(p['vs'])} discharges through {R(p['r'])}. What is its voltage "
+                    f"{S_(p['n'] * tau)} later?",
+            "hint": "Find the time constant, then how many time constants have passed. Discharging loses 63.2 % of what's left each τ."}
+
+
+def dis_solve(p):
+    tau = p["r"] * p["c"]
+    t = p["n"] * tau
+    v = p["vs"] * math.exp(-t / tau)
+    return Solution(Elec(v, "voltage", slips=[(p["vs"] * (1 - math.exp(-t / tau)), "That's the charging curve. Discharging falls "
+                                                                                    "from V_0: e^(−t ÷ τ).")]),
+                    [f"τ = R × C = {R(p['r'])} × {F(p['c'])} = {mid(tau, 's')}",
+                     f"t ÷ τ = {fmt_num(t / tau, 4)}",
+                     f"v_C = V_0 × e^(−t ÷ τ) = {V(p['vs'])} × e^(−{fmt_num(t / tau, 4)})",
+                     f"v_C = {eng3(v, 'V')}"])
+
+
+def full_view(p):
+    return {"text": f"How long does a {F(p['c'])} capacitor take to charge fully through {R(p['r'])}?",
+            "hint": "\"Fully\" means five time constants, about 99.3 %."}
+
+
+def full_solve(p):
+    tau = p["r"] * p["c"]
+    return Solution(Elec(5 * tau, "time", slips=[(tau, "That's one time constant (63.2 %). Fully charged is five.")]),
+                    [f"τ = R × C = {R(p['r'])} × {F(p['c'])} = {mid(tau, 's')}", f"Full: 5 τ = 5 × {mid(tau, 's')}",
+                     f"5 τ = {eng3(5 * tau, 's')}"])
+
+
+def rcv_valid(p):
+    return rc_valid(p, "vs", "n") and num(p, "vs", 0.1, 1000) > 0 and p["n"] in TAUS
+
+
 TYPES = [
     Type("ohm", "1", "Ohm's law: find I, R or V", ohm_gen, ohm_valid, ohm_view, ohm_solve),
     Type("power", "1", "Power from two of V, I and R", power_gen, power_valid, power_view, power_solve),
@@ -882,6 +975,12 @@ TYPES = [
          lambda rng: {**fuse_gen(rng), "rating": rng.choice((0.5, 1, 2, 3, 5))},
          lambda p: fuse_valid(p, "rating") and num(p, "rating", 0.01, 100) > 0, fusef_view, fusef_solve),
     Type("fuse_size", "7", "Fuse: picking the rating", lambda rng: fuse_gen_size(rng), fuse_valid, fuses_view, fuses_solve),
+    Type("rc_tau", "8", "RC: the time constant", rc_gen, rc_valid, tau_view, tau_solve),
+    Type("rc_charge", "8", "RC: the voltage while charging", lambda rng: rc_gen(rng, vs=rng.choice(SUPPLIES), n=rng.choice(TAUS)),
+         rcv_valid, chg_view, chg_solve),
+    Type("rc_discharge", "8", "RC: the voltage while discharging", lambda rng: rc_gen(rng, vs=rng.choice(SUPPLIES), n=rng.choice(TAUS)),
+         rcv_valid, dis_view, dis_solve),
+    Type("rc_full", "8", "RC: the time to charge fully", rc_gen, rc_valid, full_view, full_solve),
 ]
 
 
