@@ -15,6 +15,7 @@ Sections are numbered in the order the topics were added to the site:
   7  Fuses: the current through a fuse, the fault current when part of the load shorts, fuse sizing
   8  Capacitors and RC: τ = RC, charging and discharging voltages, the time to charge fully
   9  Transducers: an RTD's resistance and temperature, a strain gauge's ΔR, a quarter bridge's output
+  10 Jumpers, wire colors and the color code: reading bands, tolerance, a jumper across a resistor
 """
 import math
 
@@ -1058,6 +1059,108 @@ def sgo_solve(p):
                      "because the change is tiny."])
 
 
+# ====================================================================== 10. Jumpers, wire colors, color code
+# The color code matches the bench (static/circuit/js/core/colorcode.js).
+
+CC = ("black", "brown", "red", "orange", "yellow", "green", "blue", "violet", "gray", "white")
+CC_TOL = {"brown": 1, "red": 2, "gold": 5, "silver": 10}
+CC_MULT = {**{c: 10 ** i for i, c in enumerate(CC)}, "gold": 0.1, "silver": 0.01}
+
+
+def cc_value(bands):
+    n = 3 if len(bands) == 5 else 2
+    sig = int("".join(str(CC.index(c)) for c in bands[:n]))
+    return round(sig * CC_MULT[bands[n]], 6)
+
+
+def cc_gen(rng, five=False):
+    while True:
+        digits = [rng.choice(CC[1:])] + [rng.choice(CC) for _ in range(2 if five else 1)]
+        mult = rng.choice(("gold", "black", "brown", "red", "orange", "yellow", "green"))
+        bands = digits + [mult, rng.choice(("brown", "red")) if five else rng.choice(("gold", "silver"))]
+        if 1 <= cc_value(bands) <= 10e6:
+            return {"bands": bands}
+
+
+def cc_valid(p, n):
+    keys(p, "bands")
+    b = p["bands"]
+    if not (isinstance(b, list) and len(b) == n):
+        return False
+    d = 3 if n == 5 else 2
+    return (all(c in CC for c in b[:d]) and b[0] != "black" and b[d] in CC_MULT and b[-1] in CC_TOL)
+
+
+def cc_view(p):
+    n = len(p["bands"])
+    return {"text": f"A {n}-band resistor reads {', '.join(p['bands'])} (left to right, tolerance band last). What is its resistance?",
+            "hint": ("The first two bands are digits" if n == 4 else "The first three bands are digits")
+                    + ", the next says how many zeros follow (gold divides by 10, silver by 100), and the last is the tolerance."}
+
+
+def mult_text(m):
+    return f"{m:,.0f}" if m >= 1 else f"{m:g}"      # 1,000 and 0.1, never "100 m"
+
+
+def cc_solve(p):
+    b = p["bands"]
+    n = 3 if len(b) == 5 else 2
+    digits = "".join(str(CC.index(c)) for c in b[:n])
+    v = cc_value(b)
+    return Solution(Elec(v, "resistance", slips=[(int(digits) * 10 ** (CC.index(b[n]) + 1), "One zero too many: the multiplier "
+                                                  "band is the number of zeros after the digits, not one more.")] if b[n] in CC else []),
+                    [f"Digits: {', '.join(f'{c} = {CC.index(c)}' for c in b[:n])} → {digits}",
+                     f"Multiplier: {b[n]} = ×{mult_text(CC_MULT[b[n]])}",
+                     f"R = {digits} × {mult_text(CC_MULT[b[n]])} = {eng3(v, 'Ω')}"],
+                    [f"Tolerance: {b[-1]} = ±{CC_TOL[b[-1]]} %."])
+
+
+def tol_view(p):
+    return {"text": f"A resistor's bands are {', '.join(p['bands'])}. What is the highest resistance it can measure and still be "
+                    "within its tolerance?",
+            "hint": "Decode the value, then add the tolerance percentage of it."}
+
+
+def tol_solve(p):
+    v = cc_value(p["bands"])
+    t = CC_TOL[p["bands"][-1]]
+    hi = v * (1 + t / 100)
+    return Solution(Elec(hi, "resistance", slips=[(v * (1 - t / 100), "That's the lowest. The highest adds the tolerance.")]),
+                    [f"Value: {eng3(v, 'Ω')}", f"Tolerance: {p['bands'][-1]} = ±{t} %",
+                     f"Highest: {eng3(v, 'Ω')} × (1 + {t} ÷ 100)", f"Highest = {eng3(hi, 'Ω')}"],
+                    [f"Anything from {eng3(v * (1 - t / 100), 'Ω')} to {eng3(hi, 'Ω')} is in spec."])
+
+
+def jmp_gen(rng):
+    return {"vs": rng.choice(SUPPLIES), "rs": [resistor(rng, 100, 10e3) for _ in range(3)], "j": rng.choice((1, 2, 3))}
+
+
+def jmp_valid(p):
+    keys(p, "vs", "rs", "j")
+    num(p, "vs", 0.1, 1000)
+    return rs_ok(p, 3, 3) and p["j"] in (1, 2, 3)
+
+
+def jmp_view(p):
+    rs = p["rs"]
+    return {"text": f"R1 ({R(rs[0])}), R2 ({R(rs[1])}) and R3 ({R(rs[2])}) are in series across a {V(p['vs'])} supply. A jumper "
+                    f"wire was left across R{p['j']}. How much current flows?",
+            "hint": "A jumper is a 0 Ω wire. Across a resistor, both ends of that resistor become the same point. What's left in series?"}
+
+
+def jmp_solve(p):
+    rs = p["rs"]
+    left = [r for k, r in enumerate(rs, 1) if k != p["j"]]
+    i = p["vs"] / sum(left)
+    names = [f"R{k}" for k in (1, 2, 3) if k != p["j"]]
+    return Solution(Elec(i, "current", slips=[(p["vs"] / sum(rs), "That's the current without the jumper. The jumpered resistor is "
+                                                                  "shorted out, so leave it out of the total.")]),
+                    [f"R{p['j']} is jumpered out: no current through it, 0 V across it.",
+                     f"Total: R_T = {' + '.join(names)} = {R(left[0])} + {R(left[1])} = {mid(sum(left), 'Ω')}",
+                     f"I = V ÷ R_T = {V(p['vs'])} ÷ {mid(sum(left), 'Ω')}", f"I = {eng3(i, 'A')}"],
+                    [f"Without the jumper it would be {eng3(p['vs'] / sum(rs), 'A')}."])
+
+
 TYPES = [
     Type("ohm", "1", "Ohm's law: find I, R or V", ohm_gen, ohm_valid, ohm_view, ohm_solve),
     Type("power", "1", "Power from two of V, I and R", power_gen, power_valid, power_view, power_solve),
@@ -1103,6 +1206,10 @@ TYPES = [
     Type("sg_dr", "9", "Strain gauge: the change in resistance", sg_gen, sg_valid, sgdr_view, sgdr_solve),
     Type("sg_out", "9", "Strain gauge: a quarter bridge's output", lambda rng: sg_gen(rng, vs=rng.choice((2.5, 5, 10))),
          lambda p: sg_valid(p, "vs") and num(p, "vs", 0.1, 100) > 0, sgo_view, sgo_solve),
+    Type("cc_4band", "10", "Color code: read 4 bands", cc_gen, lambda p: cc_valid(p, 4), cc_view, cc_solve),
+    Type("cc_5band", "10", "Color code: read 5 bands", lambda rng: cc_gen(rng, five=True), lambda p: cc_valid(p, 5), cc_view, cc_solve),
+    Type("cc_tol", "10", "Color code: the tolerance range", cc_gen, lambda p: cc_valid(p, 4), tol_view, tol_solve),
+    Type("jumper_i", "10", "A jumper across a resistor", jmp_gen, jmp_valid, jmp_view, jmp_solve),
 ]
 
 

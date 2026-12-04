@@ -31,7 +31,9 @@ export function formatEng(value, unit = '', sig = 3) {
   if (i < 0) i = SI.length - 1;
   // rounding can carry into the next prefix: 999.96 → "1000" → show "1.00 k"
   if (i > 0 && Math.abs(Number((value / SI[i][0]).toPrecision(sig))) >= 1000) i -= 1;
-  const n = value / SI[i][0];
+  // An exact half rounds up, as on paper (and in the study guide): 4465 Ω → 4.47 kΩ. In binary 4.465 is
+  // 4.46499…, so nudge by a hair (10⁻¹² of the value) before rounding.
+  const n = (value / SI[i][0]) * (1 + 1e-12);
   const digits = Math.max(0, sig - 1 - Math.floor(Math.log10(Math.abs(Number(n.toPrecision(sig))))));
   return `${n.toFixed(Math.min(digits, 6))} ${SI[i][1]}${unit}`.trim();
 }

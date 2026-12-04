@@ -68,6 +68,11 @@
       {"id": "quarter", "section": "9", "name": "Quarter bridge (estimate)", "formula": "|V_out| ≈ V_s × GF × ε ÷ 4",
        "note": "Three fixed arms equal to the gauge's R_0. Close for small strains; the bridge formula is exact."}
     ]},
+    {"title": "Color code", "items": [
+      {"id": "colorcode", "section": "10", "name": "Resistor color code", "formula": "4 bands: R = (digit digit) × multiplier\n5 bands: R = (digit digit digit) × multiplier",
+       "where": "black 0, brown 1, red 2, orange 3, yellow 4, green 5, blue 6, violet 7, gray 8, white 9; gold ×0.1, silver ×0.01",
+       "note": "Tolerance band: brown ±1 %, red ±2 %, gold ±5 %, silver ±10 %, none ±20 %."}
+    ]},
     {"title": "Parts", "items": [
       {"id": "led", "section": "6", "name": "LED series resistor", "formula": "R = (V_s − V_f) ÷ I_f\nP_R = I_f² × R",
        "where": "V_f the LED's forward voltage, I_f the LED current you want",
@@ -279,6 +284,29 @@
         {"front": "Strain gauge resistance change", "back": "ΔR = R_0 × GF × ε, GF about 2"},
         {"front": "Microstrain (µε)", "back": "One millionth of a unit of length per unit length"},
         {"front": "Why sensors go in a bridge", "back": "It balances at zero input and turns a tiny ΔR into a measurable output voltage"}
+      ]
+    },
+    {
+      "id": "10",
+      "title": "Jumpers, wire colors and the color code",
+      "topics": "Jumper wires · the jumper-across-a-part mistake · wire color convention · reading resistor bands · tolerance",
+      "learn": {
+        "explain": [
+          "A jumper is a short piece of wire used on purpose to connect two points: 0 Ω. Jumpers link rows on a board, bridge a gap, or bypass a part while testing. Anything a jumper connects becomes one point electrically.",
+          "That's the classic mistake: a jumper left across a component. Both of its ends become the same point, so it carries no current and drops 0 V, as if it had been removed. In a series circuit the current goes up; across a supply, it's a short circuit.",
+          "Wire colors are a convention that makes a circuit readable: red for the positive supply, black for negative and ground, and other colors (blue, yellow, green, orange, white) for signals. Follow it and anyone can trace your wiring, including you a week later. (Building AC wiring uses its own colors; don't mix them up.)",
+          "Resistors are marked with color bands. On a 4-band resistor the first two bands are digits, the third is the multiplier (how many zeros), and the fourth is the tolerance. On a 5-band resistor the first three are digits. Black 0, brown 1, red 2, orange 3, yellow 4, green 5, blue 6, violet 7, gray 8, white 9. Gold as a multiplier divides by 10, silver by 100. Tolerance: gold ±5 %, silver ±10 %, brown ±1 %, red ±2 %."
+        ],
+        "example": {"type": "cc_4band", "params": {"bands": ["yellow", "violet", "red", "gold"]}, "title": "Reading yellow, violet, red, gold"},
+        "bench": {"label": "Open the jumper mistake on the bench", "href": "/tools/circuit/bench#ex=jumper"}
+      },
+      "flashcards": [
+        {"front": "Jumper wire", "back": "A deliberate 0 Ω connection: the two points become one"},
+        {"front": "A jumper across a resistor", "back": "Shorts it out: no current through it, 0 V across it"},
+        {"front": "Red and black wires", "back": "Red: positive supply. Black: negative and ground"},
+        {"front": "Color code digits", "back": "Black 0, brown 1, red 2, orange 3, yellow 4, green 5, blue 6, violet 7, gray 8, white 9"},
+        {"front": "Gold and silver bands", "back": "Multiplier: gold ×0.1, silver ×0.01. Tolerance: gold ±5 %, silver ±10 %"},
+        {"front": "Yellow, violet, red, gold", "back": "47 × 100 = 4.7 kΩ ±5 %"}
       ]
     }
   ]

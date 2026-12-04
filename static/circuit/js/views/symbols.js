@@ -84,6 +84,11 @@ export const SHAPES = {
     draw: () => '<rect class="ink thin gauge-box" x="-28" y="-13" width="56" height="26" rx="3"/>'
       + '<path class="ink" d="M-40 0H-24l4-8 8 16 8-16 8 16 8-16 8 16 4-8H40"/><text class="sym-t" x="20" y="-17">ε</text>',
   },
+  jumper: {
+    // a short wire link that arches over the board
+    pins: { a: [-40, 0], b: [40, 0] }, axis: 'x', hit: [-30, -24, 60, 30],
+    draw: () => '<path class="ink" d="M-40 0H-26C-26 -26 26 -26 26 0H40"/><circle class="ink body" cx="-26" r="3"/><circle class="ink body" cx="26" r="3"/>',
+  },
   ground: {
     pins: { g: [0, -20] }, axis: 'y', hit: [-16, -10, 32, 24],
     draw: () => '<path class="ink" d="M0 -20V0M-14 0H14M-9 5H9M-4 10H4"/>',
@@ -95,6 +100,10 @@ export const SHAPES = {
 };
 
 export const shapeOf = (type) => SHAPES[type] || SHAPES.resistor;
+
+/** Wire colors. "auto" follows the convention: red for a supply's +, black for − and ground, ink for signals. */
+export const WIRE_CSS = { red: '#e0352b', black: '#16191c', blue: '#2a6fdb', yellow: '#e6c200', green: '#2e9a48', orange: '#f08a24', white: '#f2f2f2' };
+export const WIRE_COLORS = Object.keys(WIRE_CSS);
 
 /** Display colors for each LED color (the solver uses only its forward voltage). */
 export const LED_CSS = { red: '#ff3b30', orange: '#ff9500', yellow: '#ffd60a', green: '#30d158', blue: '#0a84ff', white: '#f4f4f0' };

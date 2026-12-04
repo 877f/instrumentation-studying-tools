@@ -9,7 +9,7 @@
 
 import { Complex } from './complex.js';
 import { System, rhsOf, gaussSolve } from './mna.js';
-import { buildNetlist, UnionFind } from './netlist.js';
+import { buildNetlist, flattenBlocks, UnionFind } from './netlist.js';
 import { formatEng } from './units.js';
 import { registry as defaultRegistry } from '../components/registry.js';
 
@@ -46,7 +46,33 @@ export function solve(circuit, opts = {}) {
     issues.push(issue('warning', 'no-settle', 'The current-limited supplies in this circuit keep switching between CV and CC mode, '
       + 'so these values are a best guess.'));
   }
-  return results(net, states, omega, sol, issues, freq);
+  const out = results(net, states, omega, sol, issues, freq);
+  if (out.ok) out.issues.push(...jumperChecks(circuit, net, registry));
+  return out;
+}
+
+/* A jumper across a part: with the jumper, both of the part's pins are one node; without it, two.
+   Only jumpers are checked, so existing circuits drawn with plain wires keep their messages. */
+function jumperChecks(circuit, net, registry) {
+  const out = [];
+  const jumpers = net.comps.filter((c) => c.type === 'jumper' && !c.hidden);
+  if (!jumpers.length) return out;
+  const flat = flattenBlocks(circuit);
+  for (const J of jumpers) {
+    const without = buildNetlist({ ...flat, components: flat.components.filter((c) => c.id !== J.id) }, registry);
+    for (const c of net.comps) {
+      if (c === J || c.hidden || c.def.isGround || c.def.isJunction || c.def.pins.length !== 2 || c.type === 'jumper') continue;
+      const [p, q] = c.def.pins;
+      if (c.pins[p] !== c.pins[q]) continue;
+      const w = without.comps.find((x) => x.id === c.id);
+      if (!w || w.pins[p] === w.pins[q]) continue;
+      out.push(issue('warning', 'jumpered-out', c.type === 'vsource'
+        ? `${J.id} is straight across ${c.id}: that's a short circuit on the supply.`
+        : `${c.id} is jumpered out: ${J.id} connects both of its ends, so ${c.id} carries no current and drops 0 V, as if it `
+          + "weren't there. A jumper belongs only where you want a plain wire.", [c.id, J.id]));
+    }
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------ one solve */

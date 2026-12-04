@@ -39,6 +39,7 @@
         <option value="rc">RC charging (10 kΩ, 100 µF)</option>
         <option value="bridge-sg">Strain gauge in a quarter bridge</option>
         <option value="rtd">RTD (Pt100) in a bridge</option>
+        <option value="jumper">Jumper across a resistor (the mistake)</option>
       </select>
       <button class="tbtn" id="clearBtn" title="Remove everything from the board (undo brings it back)">Clear board</button>
       <button class="tbtn" id="shareBtn" title="Copy a link to this circuit">Share</button>
@@ -63,6 +64,7 @@
           <button class="tbtn" id="zoomOut" aria-label="Zoom out">−</button>
           <button class="tbtn" id="fitBtn">Fit</button>
           <button class="tbtn" id="zoomIn" aria-label="Zoom in">+</button>
+          <button class="tbtn" id="wcBtn" aria-pressed="false" title="Color the wires: red for +, black for − and ground, or the color you pick">Wire colors</button>
         </div>
         <section class="subwin" id="subwin" hidden aria-label="Inside the Req block">
           <header class="sw-head" id="swHead">

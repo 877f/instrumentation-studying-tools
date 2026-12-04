@@ -9,7 +9,7 @@ import { encodeShare, decodeShare } from './core/share.js';
 import { measure, initialMeter, userIssues, dialOf, jackOf } from './meter/meter-model.js';
 import { meterFace } from './views/meter-face.js';
 import { renderBoard, indexCircuit, findTarget, attachPoint, bounds, short } from './views/schematic.js';
-import { SHAPES, snap, pinDir, nearestOn, resistorBands, E12, E24, rotate } from './views/symbols.js';
+import { SHAPES, snap, pinDir, nearestOn, resistorBands, E12, E24, rotate, WIRE_CSS, WIRE_COLORS } from './views/symbols.js';
 import { buildDemo, DEMO_STEPS } from './demo.js';
 import { readingFormula } from './core/explain.js';
 import { analyzeBridge } from './core/bridge.js';
@@ -22,7 +22,9 @@ import { buildNetlist } from './core/netlist.js';
 import { VF, COLORS } from './components/led.js';
 import { RATINGS as FUSE_RATINGS } from './components/fuse.js';
 import { analyzeRC } from './core/rc.js';
-import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, fusePanel, rcPanel, transducerPanel, gradeAnswer } from './views/tools.js';
+import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, fusePanel, rcPanel, transducerPanel,
+  colorCodePanel, colorCodeClosed, gradeAnswer } from './views/tools.js';
+import { encode as ccEncode } from './core/colorcode.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
@@ -47,6 +49,7 @@ const PALETTE = [
   { key: 'capacitor', label: 'Capacitor', type: 'capacitor', hint: 'Place a capacitor: open at DC once charged; the RC panel shows the charge' },
   { key: 'rtd', label: 'RTD', type: 'rtd', hint: 'Place an RTD: a Pt100 temperature sensor whose resistance rises with temperature' },
   { key: 'gauge', label: 'Strain gauge', type: 'gauge', hint: 'Place a strain gauge: its resistance changes with strain' },
+  { key: 'jumper', label: 'Jumper', type: 'jumper', hint: 'Place a jumper: a 0 Ω link. Never across a part you want in the circuit' },
   { key: 'switch', label: 'Switch', type: 'switch' },
   { key: 'ground', label: 'Ground', type: 'ground' },
 ];
@@ -78,6 +81,9 @@ const S = {
   ledCalc: { vs: null, if: null },         // the LED panel's calculator inputs (null: from the circuit)
   justBlown: null,                         // ids of fuses that just blew, flashed on the board for a moment
   rcT: null,                               // the RC panel's "at time t" (s); null: 1 τ
+  wireColors: false,                       // draw wires in color (picked, or red/black by convention)
+  ccOpen: false,                           // the color-code card is expanded
+  cc: { R: 4700, n: 4, bands: ['yellow', 'violet', 'red', 'gold'] },
   view: { x: -60, y: -40, scale: 1 },
   pending: null,                           // wire being drawn: { from: term, to: [x,y], fresh: junction id or null }
   probeDrag: null,
@@ -339,7 +345,7 @@ let saveTimer = 0;
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => store.set({ circuit: S.circuit, probes: S.probes, meter: S.meter, overlay: S.overlay,
-    formulas: S.formulas, guessFirst: S.guessFirst }), 250);
+    formulas: S.formulas, guessFirst: S.guessFirst, wireColors: S.wireColors }), 250);
 }
 
 function loadState(d) {
@@ -361,6 +367,7 @@ function loadState(d) {
   if (typeof d.overlay === 'boolean') S.overlay = d.overlay;
   if (typeof d.formulas === 'boolean') S.formulas = d.formulas;
   if (typeof d.guessFirst === 'boolean') S.guessFirst = d.guessFirst;
+  if (typeof d.wireColors === 'boolean') S.wireColors = d.wireColors;
   dropStaleProbes();
   return true;
 }
@@ -395,6 +402,17 @@ function example(name) {
     add('ground', 100, 300, 0);
     w('V1.p', 'R1.a', 'vh'); w('R1.b', 'J1.j'); w('J1.j', 'R2.a'); w('J1.j', 'R3.a', 'hv');
     w('R2.b', 'V1.n', 'hv'); w('R3.b', 'R2.b'); w('GND1.g', 'V1.n');
+  } else if (name === 'jumper') {
+    // 12 V across R1 1 kΩ, R2 2 kΩ and R3 3 kΩ in series should give 2 mA. JP1 sits across R2 (the classic
+    // mistake): R2 drops out, and 12 V ÷ 4 kΩ = 3 mA flows instead.
+    add('vsource', 100, 200, 0, { ...PRESETS.bench });
+    add('resistor', 200, 120, 0, { R: 1000, Pmax: 0.25 });
+    add('resistor', 340, 120, 0, { R: 2000, Pmax: 0.25 });
+    add('resistor', 460, 200, 1, { R: 3000, Pmax: 0.25 });
+    add('jumper', 340, 60, 0);
+    add('ground', 100, 320, 0);
+    w('V1.p', 'R1.a', 'vh'); w('R1.b', 'R2.a'); w('R2.b', 'R3.a', 'hv'); w('R3.b', 'V1.n', 'vh'); w('GND1.g', 'V1.n');
+    w('JP1.a', 'R2.a', 'hv'); w('JP1.b', 'R2.b', 'hv');
   } else if (name === 'bridge-sg' || name === 'rtd') {
     // Quarter bridges: three fixed arms equal to the sensor's base resistance, the sensor at R4.
     // Strain gauge: 10 V, 120 Ω arms, the gauge at +500 µε → about −2.5 mV (V × GF × ε ÷ 4).
@@ -635,7 +653,7 @@ function boardState(m, path, { passive = false, display = null } = {}) {
   }
   const hl = new Set();
   for (const id of S.highlight) if (id.startsWith(P)) hl.add(id.slice(P.length).split('/')[0]);
-  const base = { circuit, result, blockInfo, values, highlight: hl, overlay: !path.length && !passive && S.overlay,
+  const base = { circuit, result, blockInfo, values, highlight: hl, overlay: !path.length && !passive && S.overlay, wireColors: S.wireColors,
     bubble: (c) => renderBoard(boardState(m, [...path, c.id], { passive: true })) };
   if (!active) return { ...base, sel: null, probes, ghost: null, pending: null, target: null };
   let ghost = null;
@@ -701,6 +719,7 @@ function renderToolbar() {
   $('overlayBtn').setAttribute('aria-pressed', String(S.overlay));
   $('formulaBtn').setAttribute('aria-pressed', String(S.formulas));
   $('guessBtn').setAttribute('aria-pressed', String(S.guessFirst));
+  $('wcBtn').setAttribute('aria-pressed', String(S.wireColors));
 }
 
 function paletteIcon(p) {
@@ -760,6 +779,10 @@ function renderInspector(m) {
       ${wr && !wr.cut && locked ? RESULT_LOCKED : ''}
       ${wr && !wr.cut && !locked ? liveRows([['Node', esc(wr.node)], ['Voltage', esc(short(r.nodes.find((n) => n.name === wr.node)?.v ?? 0, 'V')), 'q-v'],
         ['Current', esc(short(Math.abs(wr.i), 'A')), 'q-i']]) : ''}
+      <div class="field"><span>Wire color</span><div class="swatches">${['auto', ...WIRE_COLORS].map((k) => `<button class="sw ${(item.color || 'auto') === k ? 'on' : ''}"
+        data-act="wire-color" data-color="${k}" aria-pressed="${(item.color || 'auto') === k}" title="${k}" style="${k === 'auto' ? '' : `--sw:${WIRE_CSS[k]}`}">${
+        k === 'auto' ? 'auto' : ''}</button>`).join('')}</div>
+        <small>Auto follows the convention: red for +, black for − and ground. Pick blue, yellow, green, orange or white for signal wires.</small></div>
       ${item.cut ? '<p class="help">This wire is cut. Put the probes on the two ends to measure the current that would flow through it.</p>'
         : '<p class="help">To measure current, cut this wire and put the meter in the gap.</p>'}
       <div class="row-btns">
@@ -1147,6 +1170,12 @@ function thMarkers(inp) {
   }).join('');
 }
 
+function ccInput() {
+  const c = findSel();
+  const selected = c && c.type === 'resistor' ? pre() + c.id : null;
+  return { ...S.cc, selected };
+}
+
 function transducerInput(m) {
   const net = buildNetlist(S.circuit, registry);
   const tds = net.comps.filter((c) => (c.type === 'rtd' || c.type === 'gauge') && !c.hidden);
@@ -1198,6 +1227,7 @@ function renderTools(m) {
     fusePanel(ctx, fuseInput(m)),
     rcPanel(ctx, analyzeRC(S.circuit, S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null, { registry }), S.rcT),
     transducerPanel(ctx, transducerInput(m)),
+    S.ccOpen ? colorCodePanel(ctx, ccInput()) : colorCodeClosed(),
     potPanel(ctx, potUse(S.circuit, m.base, S.sel && S.sel.kind === 'comp' ? pre() + S.sel.id : null, { registry })),
     bridgePanel(ctx, analyzeBridge(S.circuit, m.base, { registry }), S.bridgeUnknown),
     S.thOpen && S.thIn ? theveninPanel(ctx, S.thIn, S.thStep) : hasSource ? theveninClosed() : '',
@@ -1586,6 +1616,38 @@ function act(name, el) {
     case 'guess-check':
       checkGuess(el.dataset.key);
       return;
+    case 'wire-color':
+      if (!item || S.sel.kind !== 'wire') return;
+      commit(() => { if (el.dataset.color === 'auto') delete item.color; else item.color = el.dataset.color; });
+      if (!S.wireColors) { S.wireColors = true; save(); render(); toast('Wire colors on. The button under the board turns them off.'); }
+      return;
+    case 'cc-open':
+      S.ccOpen = true;
+      { const c = findSel(); if (c && c.type === 'resistor') { const e = ccEncode(c.params.R, 4); S.cc.R = c.params.R; if (!e.error) { S.cc.bands = e.bands; S.cc.n = 4; } } }
+      render();
+      return;
+    case 'cc-close':
+      S.ccOpen = false;
+      render();
+      return;
+    case 'cc-n': {
+      const n = Number(el.dataset.n);
+      const e = ccEncode(S.cc.R, n);
+      S.cc.n = n;
+      S.cc.bands = e.error ? (n === 5 ? ['brown', 'black', 'black', 'red', 'brown'] : ['brown', 'black', 'red', 'gold']) : e.bands;
+      render();
+      return;
+    }
+    case 'cc-set': {
+      const f = findGlobal(S.circuit, el.dataset.id);
+      const v = Number(el.dataset.value);
+      if (!f || f.item.type !== 'resistor' || !(v > 0)) return;
+      pushUndo();
+      f.item.params.R = v;
+      afterChange();
+      toast(`${el.dataset.id} set to ${formatEng(v, 'Ω')}.`);
+      return;
+    }
     case 'fuse-replace': {
       const f = findGlobal(S.circuit, el.dataset.id);
       if (!f || f.item.type !== 'fuse') return;
@@ -1827,6 +1889,7 @@ async function boot() {
   $('overlayBtn').onclick = () => { S.overlay = !S.overlay; save(); render(); };
   $('formulaBtn').onclick = () => { S.formulas = !S.formulas; save(); render(); };
   $('guessBtn').onclick = () => { S.guessFirst = !S.guessFirst; save(); render(); };
+  $('wcBtn').onclick = () => { S.wireColors = !S.wireColors; save(); render(); };
   const tools = $('toolsCard');
   tools.addEventListener('click', onPanelClick);
   tools.addEventListener('input', (e) => { if (e.target.matches('.gin')) S.gdrafts[e.target.dataset.guessKey] = e.target.value; });
@@ -1836,6 +1899,16 @@ async function boot() {
   tools.addEventListener('change', (e) => {
     if (e.target.matches('[data-bridge-unknown]')) { S.bridgeUnknown = e.target.value; render(); }
     if (e.target.matches('[data-th-terms]')) { S.thTerms = e.target.value; S.thStep = null; render(); }
+    if (e.target.matches('[data-cc-r]')) {
+      const v = parseEng(e.target.value);
+      if (v === null || !(v > 0)) { e.target.classList.add('bad'); return; }
+      S.cc.R = v;
+      render();
+    }
+    if (e.target.matches('[data-cc-band]')) {
+      S.cc.bands = S.cc.bands.map((c, i) => (i === Number(e.target.dataset.ccBand) ? e.target.value : c));
+      render();
+    }
     if (e.target.matches('[data-rc-t]')) {
       const v = parseEng(e.target.value);
       if (v === null || !(v >= 0)) { e.target.classList.add('bad'); return; }

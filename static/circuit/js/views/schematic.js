@@ -1,7 +1,7 @@
 /* Schematic view: renders the circuit model as SVG and answers "what's under this point?".
    It only reads the model; app.js owns state and editing. */
 
-import { shapeOf, pinPos, labelSpots, wirePoints, pathD, splitPoly, nearestOn, pointAt, polyLength, rotate } from './symbols.js';
+import { shapeOf, pinPos, labelSpots, wirePoints, pathD, splitPoly, nearestOn, pointAt, polyLength, rotate, WIRE_CSS } from './symbols.js';
 import { formatEng } from '../core/units.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -110,12 +110,27 @@ export function renderBoard(s) {
   const hl = s.highlight || new Set();
   const out = [];
 
-  // wires
+  // wires, colored when "Wire colors" is on: a picked color, or red / black by convention for a supply's + and −
+  const plus = new Set(), minus = new Set(['GND']);
+  if (s.wireColors && result && result.ok) {
+    for (const c of circuit.components) {
+      const r = c.type === 'vsource' && result.components[c.id];
+      if (r) { plus.add(r.pins.p.node); minus.add(r.pins.n.node); }
+    }
+  }
+  const colorOf = (w) => {
+    if (!s.wireColors) return null;
+    if (w.color && WIRE_CSS[w.color]) return w.color;
+    const n = result && result.ok && result.wires[w.id] ? result.wires[w.id].node : null;
+    return n && plus.has(n) ? 'red' : n && minus.has(n) ? 'black' : null;
+  };
   out.push('<g class="wires">');
   for (const w of circuit.wires) {
     const pts = ix.route(w);
     if (!pts) continue;
-    const cls = ['wire', sel.kind === 'wire' && sel.id === w.id ? 'sel' : '', hl.has(w.id) ? 'hl' : '', w.cut ? 'cut' : ''].join(' ');
+    const col = colorOf(w);
+    const cls = ['wire', sel.kind === 'wire' && sel.id === w.id ? 'sel' : '', hl.has(w.id) ? 'hl' : '', w.cut ? 'cut' : '',
+      col ? `wc wc-${col}` : ''].join(' ');
     let line;
     if (w.cut) {
       const [g0, g1] = cutGap(pts);
@@ -124,7 +139,7 @@ export function renderBoard(s) {
       line = `<path class="wire-line" d="${pathD(h1)}"/><path class="wire-line" d="${pathD(h2)}"/>
         <circle class="cut-end" cx="${r1(e1[0])}" cy="${r1(e1[1])}" r="3.5"/><circle class="cut-end" cx="${r1(e2[0])}" cy="${r1(e2[1])}" r="3.5"/>`;
     } else line = `<path class="wire-line" d="${pathD(pts)}"/>`;
-    out.push(`<g class="${cls}" data-hit="wire" data-id="${esc(w.id)}"><path class="wire-hit" d="${pathD(pts)}"/>${line}</g>`);
+    out.push(`<g class="${cls}" data-hit="wire" data-id="${esc(w.id)}"${col ? ` style="--wc:${WIRE_CSS[col]}"` : ''}><path class="wire-hit" d="${pathD(pts)}"/>${line}</g>`);
   }
   out.push('</g>');
 

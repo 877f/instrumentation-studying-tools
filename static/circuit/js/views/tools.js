@@ -9,6 +9,7 @@
    Hints after a wrong guess are words only, never a formula. */
 
 import { formatEng, parseEng } from '../core/units.js';
+import { DIGITS as CC_DIGITS, MULT as CC_MULT, TOL as CC_TOL, SWATCH, decode as ccDecode, encode as ccEncode } from '../core/colorcode.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f3 = (x, unit) => formatEng(x, unit, 3);
@@ -503,4 +504,61 @@ export function transducerPanel(ctx, a) {
     }
   }
   return h;
+}
+
+/* ------------------------------------------------------------------ resistor color code */
+
+
+/** A resistor body drawn with its bands. */
+export function bandsSVG(names) {
+  const n = names.length;
+  const xs = n === 5 ? [30, 41, 52, 63, 86] : n === 4 ? [32, 44, 56, 84] : [34, 47, 60];
+  return `<svg class="ccbody" viewBox="0 0 120 30" aria-hidden="true"><path class="lead" d="M0 15H120"/>
+    <rect class="body" x="20" y="3" width="80" height="24" rx="10"/>${names.map((c, i) =>
+    `<rect x="${xs[i]}" y="3" width="7" height="24" fill="${SWATCH[c] || 'transparent'}"/>`).join('')}</svg>`;
+}
+
+/** cc: { R, n, bands, selected: resistor id or null, selectedR } */
+export function colorCodePanel(ctx, cc) {
+  let h = `<div class="card-head"><span class="label">Resistor color code</span>
+    <button class="close" data-act="cc-close" aria-label="Close the color code" title="Close">×</button></div>
+    <h3 class="eq-h">Value → bands</h3>
+    <label class="field inline"><span>Value</span><input class="num ccin" data-cc-r value="${esc(f3(cc.R, 'Ω'))}" autocomplete="off" spellcheck="false"></label>`;
+  for (const n of [4, 5]) {
+    const e = ccEncode(cc.R, n);
+    h += e.error ? `<p class="gmsg">${esc(e.error)}</p>`
+      : `<div class="ccrow">${bandsSVG(e.bands)}<span>${n} bands: ${esc(e.bands.join(' · '))}${e.exact ? '' : ` <small>(that's ${esc(f3(e.R, 'Ω'))}: ${n} bands can't show more figures)</small>`}</span></div>`;
+  }
+  const digitN = cc.n === 5 ? 3 : 2;
+  const opt = (list, cur) => list.map((c) => `<option value="${c}" ${c === cur ? 'selected' : ''}>${c}</option>`).join('');
+  const sel = cc.bands.map((c, i) => {
+    const list = i < digitN ? CC_DIGITS.slice(i === 0 ? 1 : 0) : i === digitN ? Object.keys(CC_MULT) : Object.keys(CC_TOL);
+    const what = i < digitN ? `digit ${i + 1}` : i === digitN ? 'multiplier' : 'tolerance';
+    return `<label class="ccband"><span>${what}</span><select data-cc-band="${i}" aria-label="Band ${i + 1}, ${what}">${opt(list, c)}</select></label>`;
+  }).join('');
+  h += `<h3 class="eq-h">Bands → value</h3>
+    <div class="seg" role="group" aria-label="Number of bands">${[4, 5].map((n) => `<button data-act="cc-n" data-n="${n}" class="${cc.n === n ? 'on' : ''}"
+      aria-pressed="${cc.n === n}">${n} bands</button>`).join('')}</div>
+    <div class="ccrow">${bandsSVG(cc.bands)}</div><div class="ccbands">${sel}</div>`;
+  const d = ccDecode(cc.bands);
+  if (d.error) return `${h}<p class="gmsg">${esc(d.error)}</p>`;
+  const row = answerRow(ctx, 'cc-dec', 'Resistance', d.R, 'Ω',
+    'The digit bands give the digits, the multiplier band says how many zeros (gold divides by 10, silver by 100).');
+  h += row.html;
+  if (row.open) {
+    h += `<p class="help small">±${d.tol} %: anywhere from ${esc(f3(d.min, 'Ω'))} to ${esc(f3(d.max, 'Ω'))} is in spec.</p>`;
+    if (ctx.formulas) {
+      const digits = cc.bands.slice(0, digitN).map((c) => CC_DIGITS.indexOf(c)).join('');
+      h += eqHTML([[`R = ${digits} × ${CC_MULT[cc.bands[digitN]]} = `, tv('r', d.R, 'Ω')]]);
+    }
+    if (cc.selected) {
+      h += `<div class="row-btns"><button class="btn" data-act="cc-set" data-id="${esc(cc.selected)}" data-value="${d.R}">Set ${esc(show(cc.selected))} to ${esc(f3(d.R, 'Ω'))}</button></div>`;
+    }
+  }
+  return h;
+}
+
+export function colorCodeClosed() {
+  return `<div class="card-head"><span class="label">Resistor color code</span><button class="btn" data-act="cc-open">Open</button></div>
+    <p class="help small">Read a resistor's bands, or find the bands for a value.</p>`;
 }

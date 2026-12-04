@@ -37,6 +37,7 @@ import led from './led.js';
 import fuse from './fuse.js';
 import capacitor from './capacitor.js';
 import { rtd, gauge } from './transducers.js';
+import jumper from './jumper.js';
 
 export function createRegistry(defs = []) {
   const map = new Map();
@@ -70,4 +71,5 @@ export const registry = createRegistry([
   capacitor,
   rtd,
   gauge,
+  jumper,
 ]);

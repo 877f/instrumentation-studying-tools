@@ -27,7 +27,7 @@ DC_PROBLEMS = sys.modules["study_dc_circuits"]
 GEO = BY_ID["geometry-ch2"]
 N = 200
 # Sections planned for later phases (formula-page links to them show "coming soon" until they exist).
-PLANNED = {"10"}
+PLANNED = set()
 failures, passed = [], [0]
 
 
@@ -120,6 +120,13 @@ HAND = [
     ("sg_dr", {"r0": 120, "gf": 2.0, "ue": 500}, "120 mΩ", 0.12),                                 # 120 × 2 × 500 µ
     ("sg_out", {"r0": 120, "gf": 2.0, "ue": 1000, "vs": 10}, "-5.00 mV", 10 * (0.5 - 120.24 / 240.24)),   # −4.995 mV
     ("sg_out", {"r0": 350, "gf": 2.0, "ue": -500, "vs": 5}, "1.25 mV", 5 * (0.5 - 349.65 / 699.65)),     # +1.2506 mV
+    # Color code and jumpers
+    ("cc_4band", {"bands": ["yellow", "violet", "red", "gold"]}, "4.70 kΩ", 4700),               # 47 × 100
+    ("cc_4band", {"bands": ["brown", "black", "orange", "silver"]}, "10.0 kΩ", 10000),           # 10 × 1000
+    ("cc_4band", {"bands": ["green", "blue", "gold", "gold"]}, "5.60 Ω", 5.6),                   # 56 × 0.1
+    ("cc_5band", {"bands": ["orange", "orange", "white", "brown", "brown"]}, "3.39 kΩ", 3390),   # 339 × 10
+    ("cc_tol", {"bands": ["red", "red", "brown", "gold"]}, "231 Ω", 231),                        # 220 + 5 %
+    ("jumper_i", {"vs": 12, "rs": [1000, 2000, 3000], "j": 2}, "3.00 mA", 0.003),                # 12 ÷ (1k + 3k)
 ]
 
 
@@ -254,6 +261,13 @@ def learn_tests():
     check(ex8["answer"] == "7.59 V", f"RC worked example: {ex8['answer']} (hand: 12 × (1 − e^−1) = 7.585 V)")
     ex9 = next(s for s in d["sections"] if s["id"] == "9")["learn"]["example"]
     check(ex9["answer"] == "-5.00 mV", f"strain gauge worked example: {ex9['answer']} (hand: 10 × (½ − 120.24 ÷ 240.24))")
+    ex10 = next(s for s in d["sections"] if s["id"] == "10")["learn"]["example"]
+    check(ex10["answer"] == "4.70 kΩ", f"color code worked example: {ex10['answer']}")
+    # the study guide's color code matches the bench's
+    cc_js = open("static/circuit/js/core/colorcode.js", encoding="utf-8").read()
+    check("'black', 'brown', 'red', 'orange', 'yellow', 'green', 'blue', 'violet', 'gray', 'white'" in cc_js
+          and tuple(DC_PROBLEMS.CC) == ("black", "brown", "red", "orange", "yellow", "green", "blue", "violet", "gray", "white"),
+          "color code digits differ between the bench and the study guide")
     ex3 = next(s for s in d["sections"] if s["id"] == "3")["learn"]["example"]
     check(ex3["answer"] == "6.00 V", f"loaded divider worked example: {ex3['answer']} (hand: 2k || 2k = 1k → 12 × 1k ÷ 2k)")
     check(all(s.get("learn") for s in d["sections"]), "every DC section has a Learn tab")

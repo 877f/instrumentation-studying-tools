@@ -170,11 +170,13 @@ A DC circuit builder and multimeter trainer at `/tools/circuit`. It runs entirel
 
 **Transducers**: the RTD tool is a Pt100 (R = R0 × (1 + 0.00385 × T)) and the Strain gauge tool is a 120 Ω foil gauge (R = R0 × (1 + 2 × ε)). Slide the temperature or the strain in its settings. Both count as bridge arms, and a Transducer panel shows the input, the resistance and the bridge output. Examples → Strain gauge in a quarter bridge / RTD (Pt100) in a bridge.
 
+**Jumpers** (the Jumper tool) are 0 Ω links. One left across a part is the classic mistake: Circuit check says the part is "jumpered out". Examples → Jumper across a resistor. **Wire colors** (the button under the board) draw wires red for a supply's +, black for − and ground, and any color you pick for a wire in its settings. The **Resistor color code** card decodes 4- and 5-band resistors and finds the bands for a value.
+
 **Tool panels** appear under the meter when the circuit calls for one. Tick **This is the load** on a resistor (it gets a LOAD tag; one per circuit) and the **Loaded divider** panel shows the output with and without the load, the bleeder, load and total currents, and a table of other load values (Examples → Loaded divider with bleeder). The **Thevenin equivalent** card (Open it under the meter) works on any circuit: pick the load's two ends or the two probe points as A and B, and it walks through removing the load, the open-circuit voltage V_th, shorting the sources, R_th, and the equivalent circuit with the load put back, checked against the full circuit. Tap a step number to see that step on the board (the load faded, the supply drawn as a short). Examples → Thevenin has a 24 V circuit that works out to 18 V and 4 kΩ. The **Wheatstone bridge** panel (Examples → Wheatstone bridge, or any bridge you draw) shows the four arms, the two ratios, whether it's balanced, the output voltage, and any one resistor solved for balance, with a button to set it. **Let me guess first** (top bar) hides those answers behind a box with Check and Show me, so you work them out first; it's off until you press it. Show formulas adds each answer's formula with the numbers plugged in.
 
 ## Study guide: DC Circuits & Components
 
-Topics from the Instrumentation, Automation & Robotics class, at `/#/study/dc-circuits`. Topics are added one at a time; so far:
+Topics from the Instrumentation, Automation & Robotics class, at `/#/study/dc-circuits`, numbered in the order they were added:
 
 | Section | Covers |
 |---|---|
@@ -187,8 +189,7 @@ Topics from the Instrumentation, Automation & Robotics class, at `/#/study/dc-ci
 | 7 · Fuses | The current through a fuse; the current when a part shorts; sizing a fuse at 125 % |
 | 8 · Capacitors and RC | τ = RC; the voltage while charging and discharging; the time to charge fully (5 τ) |
 | 9 · Transducers | An RTD's resistance at a temperature and its temperature from a reading (in °C); a strain gauge's ΔR; a quarter bridge's output |
-
-Coming next: jumpers, wire colors and the resistor color code.
+| 10 · Jumpers, wire colors and the color code | Reading 4- and 5-band resistors; the tolerance range; the current with a jumper across a resistor |
 
 Each section opens on **Learn**: a plain-English explanation, the key formulas, one worked example, and a button that opens the matching circuit on the Circuit Bench. **Practice**, **Formulas** and **Cards** work like Geometry's. The worked example is solved by the same code that grades Practice, so its numbers can't drift from the answer key.
 
@@ -204,6 +205,8 @@ Choices I made:
 - **Sections are numbered in the order they're added**, most useful first, not in textbook order.
 - **A Basics section** was added so Ohm's law, power, series/parallel and the dividers have a topic to link to from the formula page.
 - **RTDs** use the linear Pt100 formula taught in class, α = 0.00385 per °C. Real platinum curves slightly above about 100 °C.
+- **No breadboard view.** Jumpers, wire colors and the color code are on the schematic instead.
+- **Wire colors** are off until you press the button, so circuits look as they did; "auto" follows red for +, black for − and ground.
 - **Temperature answers** are in °C; type `50`, `50 °C` or `50 deg C`. A bare `C` is read as coulombs, so the message says to use °C.
 - **Fuse sizing** uses the common rule of 125 % of the normal current, then the next standard rating up.
 - **A bench fuse** has a small resistance, 0.1 V ÷ its rating (0.1 Ω for 1 A), like a real glass fuse, so the meter reads a little less current than the hand calculation (745 mA instead of 750 mA in the example).
