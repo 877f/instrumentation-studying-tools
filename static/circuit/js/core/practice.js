@@ -351,3 +351,60 @@ export function gradeAll(sheet, entries) {
   }
   return marks;
 }
+
+/* --------------------------------------------------------------- weak spots */
+
+const KIND_WORD = { sp: 'Series-parallel', bleeder: 'Bleeder', bridge: 'Bridge', board: 'Your circuits' };
+
+/** What kind of thing a table box tests, in words: "Bleeder: load currents". */
+export function categoryOf(key, sheet, kind) {
+  const k = KIND_WORD[kind] || 'Practice';
+  if (key === 'RT') return `${k}: total resistance`;
+  if (key === 'IT') return `${k}: total current`;
+  if (key === 'Vout') return 'Bridge: the output voltage';
+  if (key === 'Vth' || key === 'Rth') return 'Bridge: Thevenin (V_th and R_th)';
+  if (key.startsWith('V:')) return kind === 'bleeder' ? 'Bleeder: tap voltages' : `${k}: point voltages`;
+  const [id, q] = key.split(':');
+  const part = sheet.parts.find((p) => p.id === id);
+  const what = q === 'V' ? 'voltages' : 'currents';
+  if (part && part.role === 'load') return kind === 'bridge' ? 'Bridge: the load (Thevenin)' : `${k}: load ${what}`;
+  if (part && part.role === 'bleeder') return `${k}: the bleeder`;
+  if (kind === 'bridge') return `Bridge: arm ${what}`;
+  if (kind === 'bleeder') return `Bleeder: divider ${what}`;
+  const red = sheet.reduce;
+  const f = red && red.ok ? findInTree(red.root, id) : null;
+  if (f && f.parent) return `${k}: ${f.parent.kind === 'parallel' ? 'parallel branch' : 'series part'} ${what}`;
+  return `${k}: part ${what}`;
+}
+
+/** The same for a step-by-step step. */
+export function stepCategory(step, sheet, kind) {
+  const k = KIND_WORD[kind] || 'Practice';
+  if (step.id.startsWith('eq:') || step.id === 'P12' || step.id === 'P34') return `${k}: combining series and parallel`;
+  if (['A0', 'B0', 'Vth', 'Rth', 'IL', 'VL'].includes(step.id)) return 'Bridge: Thevenin (V_th and R_th)';
+  const keys = Object.keys(step.fill);
+  if (keys.length) return categoryOf(keys.find((x) => !x.startsWith('V:')) || keys[0], sheet, kind);
+  return `${k}: group voltages and currents`;
+}
+
+/** Add results to the weak-spot tally: results [{ cat, ok }]. Returns a new tally. */
+export function tallyWeak(weak, results, now = Date.now()) {
+  const out = { ...(weak || {}) };
+  for (const { cat, ok } of results) {
+    const w = { miss: 0, right: 0, ...(out[cat] || {}) };
+    if (ok) w.right += 1; else w.miss += 1;
+    w.last = now;
+    out[cat] = w;
+  }
+  return out;
+}
+
+/** The worst few: most missed (by misses beyond rights, then misses), only ones missed at least once. */
+export function topWeak(weak, n = 5) {
+  return Object.entries(weak || {}).filter(([, w]) => w.miss > 0)
+    .sort((a, b) => (b[1].miss - b[1].right) - (a[1].miss - a[1].right) || b[1].miss - a[1].miss || b[1].last - a[1].last)
+    .slice(0, n).map(([cat, w]) => ({ cat, ...w }));
+}
+
+/** The kind of circuit to practise a weak spot on. */
+export const kindOfCategory = (cat) => (/^Bleeder/.test(cat) ? 'bleeder' : /^Bridge/.test(cat) ? 'bridge' : /^Series-parallel/.test(cat) ? 'sp' : null);

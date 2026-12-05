@@ -160,7 +160,7 @@ Defaults I chose:
 
 A DC circuit builder and multimeter trainer, and the site's front page (`/`, also `/tools/circuit/bench`; the about page is `/tools/circuit`). It runs entirely in the browser; Flask only serves its pages. The code, and how to add parts or meters, is in [`static/circuit/README.md`](static/circuit/README.md). The solver debug page is at `/tools/circuit/debug`.
 
-**Practice** (top bar) is final-exam practice: a series-parallel circuit, a loaded divider with a bleeder (Floyd Fig. 6-28 first), a Wheatstone bridge, or the circuit on the board, with a table of every resistor's voltage and current to fill in, Check, Check my work and Show answers. The meter and values are covered while you work. Details in [`static/circuit/README.md`](static/circuit/README.md).
+**Practice** (top bar) is final-exam practice: a series-parallel circuit, a loaded divider with a bleeder (Floyd Fig. 6-28 first), a Wheatstone bridge, or the circuit on the board, with a table of every resistor's voltage and current to fill in (Check, Check my work, Show answers), a **Step by step** mode in the book's order, a timed **Mock final** with worked solutions, and a **Weak spots** list. The meter and values are covered while you work. Details in [`static/circuit/README.md`](static/circuit/README.md).
 
 **Show formulas** (top bar) puts the formula behind the meter's reading under the meter, with the circuit's own numbers, and links to that formula on the DC Circuits formula page. It's off until you press it, and the bench remembers the setting.
 

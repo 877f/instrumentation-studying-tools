@@ -562,3 +562,19 @@ body.th-preview .board-wrap { box-shadow: inset 0 0 0 3px var(--sel), 0 16px 32p
 .pfinish p { margin: 4px 0 10px; }
 .part.focus .part-hit { fill: color-mix(in srgb, var(--sel) 14%, transparent); stroke: var(--sel); stroke-width: 2; stroke-dasharray: none; }
 .part.focus .ink { stroke: var(--sel); }
+/* Practice: mock final and weak spots */
+.pmock { display: grid; gap: 6px; margin-top: 14px; }
+.pmock .pchoice { border-color: var(--sel); }
+.ptime { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-muted); }
+.ptimer { margin-left: auto; font: 700 15px var(--f-mono); color: var(--ink); background: var(--faceplate-2); border-radius: 8px; padding: 4px 8px; }
+.ptimer + .close { margin-left: 8px; }
+.pweak { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.pweak li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14.5px; }
+.pweak small { color: var(--ink-muted); margin-left: 6px; }
+.pweak .btn { padding: 7px 10px; font-size: 13px; flex: none; }
+.pbig { font-size: 22px; margin: 4px 0 0; }
+.pbig span { color: var(--ink-muted); font-size: 16px; }
+.presults { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.presults li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--faceplate-2); }
+.presults .btn { padding: 7px 12px; font-size: 13.5px; }
+.pworked { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 5px; font: 600 12.5px/1.5 var(--f-mono); }
