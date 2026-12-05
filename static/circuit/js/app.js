@@ -26,7 +26,8 @@ import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, led
   colorCodePanel, colorCodeClosed, gradeAnswer } from './views/tools.js';
 import { encode as ccEncode } from './core/colorcode.js';
 import { touches, joinPart } from './core/splice.js';
-import { practiceSheet, gradeAll, checkWork } from './core/practice.js';
+import { practiceSheet, gradeAll, checkWork, gradeCell } from './core/practice.js';
+import { guidedSteps } from './core/guided.js';
 import { practiceCircuit, randomSpec, BOOK_BLEEDER, addTap, removeTap, toggleLoad } from './core/practice-circuits.js';
 import { practicePanel, practiceChooser, bridgeLoadQuestion } from './views/practice.js';
 
@@ -605,6 +606,41 @@ function startPractice(kind, opts = {}) {
   toast(built ? 'Fill in the table. Undo (Ctrl+Z) brings back your old board.' : 'Fill in the table for the circuit on the board.');
 }
 
+/** The practice table and steps for the board as it is now (cached until the wiring changes). */
+let pgCache = null;
+function practiceNow() {
+  const P = S.practice;
+  if (!P) return null;
+  const sig = wiringSig(S.circuit);
+  if (!pgCache || pgCache.sig !== sig || pgCache.kind !== P.kind) {
+    const sheet = practiceSheet(S.circuit, { kind: P.kind, roles: P.roles }, { registry });
+    pgCache = { sig, kind: P.kind, sheet, guide: P.mode === 'guided' ? guidedSteps(S.circuit, sheet, P.kind, { registry }) : null };
+  }
+  if (P.mode === 'guided' && !pgCache.guide) pgCache.guide = guidedSteps(S.circuit, pgCache.sheet, P.kind, { registry });
+  return pgCache;
+}
+
+/** The step being asked, while practising step by step. */
+function currentStep() {
+  const P = S.practice;
+  if (!P || P.mode !== 'guided') return null;
+  const pg = practiceNow();
+  return pg.guide && pg.guide.ok ? pg.guide.steps[(P.guide && P.guide.at) || 0] || null : null;
+}
+
+/** A guided step answered (or shown): its numbers go into the table too. */
+function fillFromStep(step, how) {
+  const P = S.practice;
+  const G = P.guide;
+  G.done = { ...(G.done || {}), [step.id]: how };
+  for (const [k, v] of Object.entries(step.fill)) {
+    const row = practiceNow().sheet.answers.get(k);
+    if (!row) continue;
+    P.entries[k] = formatEng(v, row.unit).replace(' ', '');
+    if (how !== 'shown') P.marks[k] = { state: 'right' };
+  }
+}
+
 /** Rebuild the dealt circuit with a new shape (a tap added, a load taken off). Asks first if the board was edited. */
 function reshapePractice(spec) {
   const P = S.practice;
@@ -638,9 +674,18 @@ function renderPractice() {
   if (!P) { el.hidden = true; el.innerHTML = ''; el.dataset.html = ''; return; }
   // an edited circuit makes the old marks and messages wrong; the typed answers stay
   const sig = wiringSig(S.circuit);
-  if (P.sig !== sig) { P.sig = sig; P.marks = {}; P.work = null; P.hintKey = null; }
-  const sheet = practiceSheet(S.circuit, { kind: P.kind, roles: P.roles }, { registry });
-  const html = practicePanel(sheet, { ...P, lettering: S.lettering });
+  if (P.sig !== sig) {
+    P.sig = sig; P.work = null; P.hintKey = null;
+    // marks the student earned in this wiring can't carry over; steps already done keep their table entries
+    P.marks = {};
+  }
+  const pg = practiceNow();
+  // steps follow the board too: a different list of steps starts over
+  if (P.mode === 'guided' && pg.guide && pg.guide.ok) {
+    const ids = pg.guide.steps.map((s) => s.id).join('|');
+    if (!P.guide || P.guide.ids !== ids) P.guide = { ids, at: 0, done: {}, cur: {} };
+  }
+  const html = practicePanel(pg.sheet, { ...P, lettering: S.lettering }, pg.guide);
   el.hidden = false;
   if (el.dataset.html === html) return;
   const f = document.activeElement && el.contains(document.activeElement) && document.activeElement.dataset.pkey
@@ -772,7 +817,8 @@ function boardState(m, path, { passive = false, display = null } = {}) {
   }
   const hl = new Set();
   for (const id of S.highlight) if (id.startsWith(P)) hl.add(id.slice(P.length).split('/')[0]);
-  const base = { circuit, result, blockInfo, values, highlight: hl, overlay: !path.length && !passive && S.overlay && !hiding(), wireColors: S.wireColors,
+  const step = !path.length && !passive ? currentStep() : null;     // the parts the current guided step is about
+  const base = { circuit, result, blockInfo, values, highlight: hl, focus: step ? new Set(step.ids) : null, overlay: !path.length && !passive && S.overlay && !hiding(), wireColors: S.wireColors,
     bubble: (c) => renderBoard(boardState(m, [...path, c.id], { passive: true })) };
   if (!active) return { ...base, sel: null, probes, ghost: null, pending: null, target: null };
   let ghost = null;
@@ -1913,6 +1959,40 @@ function act(name, el) {
       else reshapePractice({ ...sp, load: randomSpec('bridge', Math.random, { load: true }).load });
       return;
     }
+    case 'practice-mode':
+      if (!S.practice) return;
+      S.practice.mode = el.dataset.mode === 'guided' ? 'guided' : 'table';
+      S.lettering = false;
+      save();
+      render();
+      if (S.practice.mode === 'guided') { const box = $('practiceCard').querySelector('[data-gstep]'); if (box && !box.readOnly) box.focus(); }
+      return;
+    case 'guide-check':
+    case 'guide-hint':
+    case 'guide-show':
+    case 'guide-next': {
+      const P = S.practice;
+      const step = currentStep();
+      if (!P || !step) return;
+      const C = (P.guide.cur ||= {});
+      if (name === 'guide-hint') C.hint = true;
+      else if (name === 'guide-show') { C.state = 'shown'; C.msg = null; C.draft = formatEng(step.value, step.unit).replace(' ', ''); fillFromStep(step, 'shown'); }
+      else if (name === 'guide-next') { P.guide.at += 1; P.guide.cur = {}; }
+      else {
+        const res = gradeCell(C.draft, { unit: step.unit, value: step.value, signed: step.signed });
+        if (res.state === 'empty') { toast('Type your answer first.'); return; }
+        C.tries = (C.tries || 0) + 1;
+        if (res.state === 'right') { C.state = 'right'; C.msg = null; fillFromStep(step, C.tries === 1 && !C.hint ? 'first' : 'right'); }
+        else { C.state = res.state; C.msg = res.msg || (res.state === 'close' ? null : 'Not quite. Try again, or press Hint.'); }
+      }
+      save();
+      render();
+      // right or shown: Enter goes on to the next step; otherwise back to the answer box
+      const solved = ['right', 'shown'].includes(P.guide.cur.state);
+      const box = $('practiceCard').querySelector(solved ? '[data-act="guide-next"]' : '[data-gstep]');
+      if (box) { box.focus(); if (!solved && P.guide.cur.state) box.select(); }
+      return;
+    }
     case 'practice-letter':
       S.lettering = !S.lettering;
       if (S.lettering) { S.tool = 'select'; S.armed = null; if (S.pending) cancelWire(); }
@@ -2112,6 +2192,12 @@ async function boot() {
   const pc = $('practiceCard');
   pc.addEventListener('click', onPanelClick);
   pc.addEventListener('input', (e) => {
+    if (e.target.matches('[data-gstep]') && S.practice && S.practice.guide) {
+      const C = (S.practice.guide.cur ||= {});
+      C.draft = e.target.value;
+      if (C.state && C.state !== 'right' && C.state !== 'shown') { C.state = ''; e.target.closest('.pcell').className = 'pcell'; }
+      return;
+    }
     const k = e.target.dataset && e.target.dataset.pkey;
     if (!k || !S.practice) return;
     S.practice.entries[k] = e.target.value;
@@ -2125,6 +2211,12 @@ async function boot() {
     renderPractice();
   });
   pc.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('[data-gstep]')) {
+      e.preventDefault();
+      const C = S.practice && S.practice.guide && S.practice.guide.cur;
+      act(C && (C.state === 'right' || C.state === 'shown') ? 'guide-next' : 'guide-check');
+      return;
+    }
     if (e.key !== 'Enter' || !e.target.matches('.pt-in')) return;
     e.preventDefault();
     const all = [...pc.querySelectorAll('.pt-in')];

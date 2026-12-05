@@ -29,7 +29,7 @@ function pair(row, P) {
  * sheet: practiceSheet(); P: { kind, spec, entries, marks, work, shown, peek, hintKey }.
  * Returns the card's inner HTML.
  */
-export function practicePanel(sheet, P) {
+export function practicePanel(sheet, P, guide = null) {
   const head = `<div class="card-head"><span class="label">Practice</span>
       <button class="close" data-act="practice-end" aria-label="End practice" title="End practice">×</button>
       <h2>${esc(KIND_TITLE[P.kind] || 'Practice')}${P.spec && P.spec.book ? ' <span class="ptag">Book example · Fig. 6-28</span>' : ''}</h2></div>`;
@@ -66,16 +66,55 @@ export function practicePanel(sheet, P) {
     ? '<p class="help small pcover">The meter and Show values are uncovered. <button class="link" data-act="practice-cover">Cover them again</button></p>'
     : '<p class="help small pcover">The meter, Show values and part details are covered so they don\'t give the answers away. <button class="link" data-act="practice-peek">Let me measure</button></p>';
 
+  const modes = `<div class="seg pmodes" role="group" aria-label="How to practice">${[['table', 'Table'], ['guided', 'Step by step']].map(([m, t]) =>
+    `<button class="${(P.mode || 'table') === m ? 'on' : ''}" data-act="practice-mode" data-mode="${m}" aria-pressed="${(P.mode || 'table') === m}">${t}</button>`).join('')}</div>`;
+  if (P.mode === 'guided') {
+    return `${head}<p class="help">${ask}</p>${modes}${shapeControls(P)}${guidedView(guide, P)}
+      <div class="row-btns pbtns">${P.kind !== 'board' ? '<button class="btn" data-act="practice-new">New circuit</button>' : ''}</div>${peek}`;
+  }
   const letter = `<p class="help small pletter">${P.lettering
     ? '<b>Click a junction dot on the board</b> to letter it; click a lettered one to clear it. <button class="link" data-act="practice-letter">Done</button>'
     : `<button class="link" data-act="practice-letter">Letter a point</button> (A, B, …) to be asked its voltage to ground.`}</p>`;
-  return `${head}<p class="help">${ask}</p>${shapeControls(P)}${sp}${table}${totals}${nodes}${thev}${letter}${status}${hint}${work}
+  return `${head}<p class="help">${ask}</p>${modes}${shapeControls(P)}${sp}${table}${totals}${nodes}${thev}${letter}${status}${hint}${work}
     <div class="row-btns pbtns">
       <button class="btn primary" data-act="practice-check">Check</button>
       <button class="btn" data-act="practice-work" title="Tests your numbers against each other (Ohm's law, currents in and out, loops) without using the answers">Check my work</button>
       ${P.shown ? '<button class="btn" data-act="practice-hide">Hide answers</button>' : '<button class="btn" data-act="practice-show">Show answers</button>'}
       ${P.kind !== 'board' ? '<button class="btn" data-act="practice-new">New circuit</button>' : ''}
     </div>${peek}`;
+}
+
+/** Step by step: progress, the last few steps done (with their working), and the current question. */
+function guidedView(g, P) {
+  if (!g || !g.ok) return `<p class="help pguide-no">${esc(g ? g.message : 'Nothing to step through yet.')}</p>`;
+  const G = P.guide || {};
+  const at = Math.min(G.at || 0, g.steps.length);
+  const n = g.steps.length;
+  const done = g.steps.slice(0, at);
+  const howOf = (s) => (G.done && G.done[s.id]) || 'right';
+  const earlier = done.length > 3 ? `<li class="pmore">${done.length - 3} earlier step${done.length - 3 > 1 ? 's' : ''} done</li>` : '';
+  const doneHTML = done.length ? `<ol class="pdone">${earlier}${done.slice(-3).map((s) => `<li class="${howOf(s)}"><span class="pdot" aria-hidden="true">${
+    howOf(s) === 'shown' ? '•' : '✓'}</span><span>${sub(s.show)}</span></li>`).join('')}</ol>` : '';
+  const bar = `<div class="pprog"><b>${at < n ? `Step ${at + 1} of ${n}` : `All ${n} steps`}</b><span class="pbar"><i style="width:${Math.round(at / n * 100)}%"></i></span></div>`;
+  if (at >= n) {
+    const first = done.filter((s) => howOf(s) === 'first').length;
+    return `${bar}${doneHTML}<div class="pfinish"><b>Done: every voltage and current is in the table.</b>
+      <p>${first} of ${n} right the first time.</p><button class="btn primary" data-act="practice-mode" data-mode="table">See the table</button></div>`;
+  }
+  const s = g.steps[at];
+  const C = G.cur || {};
+  const solved = C.state === 'right' || C.state === 'shown';
+  return `${bar}${doneHTML}<div class="pstep">
+    <p class="pask">${sub(s.ask)}</p>
+    <div class="pcell ${C.state === 'shown' ? '' : C.state || ''}"><input class="pt-in" data-gstep value="${esc(C.draft || '')}" placeholder="${s.unit}"
+      autocomplete="off" spellcheck="false" inputmode="text" aria-label="Your answer" ${solved ? 'readonly' : ''}>${
+      C.state && C.state !== 'shown' ? `<i class="pmark" aria-hidden="true">${MARK[C.state]}</i>` : ''}</div>
+    ${C.msg ? `<p class="pmsg">${esc(C.msg)}</p>` : ''}
+    ${C.hint && !solved ? `<p class="phint2"><b>Hint</b> ${esc(s.hint)}</p>` : ''}
+    ${solved ? `<p class="pshow">${sub(s.show)}</p>` : ''}
+    <div class="row-btns">${solved ? '<button class="btn primary" data-act="guide-next">Next step</button>'
+      : `<button class="btn primary" data-act="guide-check">Check</button>${C.hint ? '' : '<button class="btn" data-act="guide-hint">Hint</button>'}
+        <button class="btn" data-act="guide-show">Show me</button>`}</div></div>`;
 }
 
 /** Change the dealt circuit's shape: the divider's taps and loads, the bridge's load. */

@@ -149,6 +149,7 @@ export function renderBoard(s) {
     const o = {
       sel: sel.kind === 'comp' && sel.id === c.id,
       hl: hl.has(c.id),
+      focus: !!(s.focus && s.focus.has(c.id)),
       info: s.blockInfo && s.blockInfo.get(c.id),
       vals: s.values ? s.values.get(c.id) : undefined,
       oneLine: s.values ? partBelow(c, circuit.components) : false,
@@ -406,7 +407,7 @@ function partSVG(c, o, placed) {
   const { x, y, rot = 0 } = c.layout;
   const [hx, hy, hw, hh] = s.hit;
   // thGhost / thShort: the Thevenin preview's display-only flags (a removed load, a source zeroed to a short or an open)
-  const cls = ['part', `t-${c.type}`, o.sel ? 'sel' : '', o.hl ? 'hl' : '', c.style ? `s-${c.style}` : '',
+  const cls = ['part', `t-${c.type}`, o.sel ? 'sel' : '', o.hl ? 'hl' : '', o.focus ? 'focus' : '', c.style ? `s-${c.style}` : '',
     c.thGhost ? 'th-ghost' : '', c.thShort ? 'th-short' : ''].join(' ');
   const labels = (placed || [{ lines: partLines(c, o), dx: 0, dy: 0, leader: null }]).map((b) => {
     const text = b.lines.map(lineSVG).join('');
