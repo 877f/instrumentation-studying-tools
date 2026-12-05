@@ -44,6 +44,8 @@ export function practicePanel(sheet, P) {
   const table = `<table class="pt"><thead><tr><th>Part</th><th class="q-v">V across</th><th class="q-i">I through</th></tr></thead><tbody>${rows}</tbody></table>`;
   const totals = sheet.totals.length ? `<div class="pt-group"><h3 class="label">Totals</h3><div class="pt-pairs">${sheet.totals.map((r) => pair(r, P)).join('')}</div></div>` : '';
   const nodes = sheet.nodes.length ? `<div class="pt-group"><h3 class="label">Points, measured to ground</h3><div class="pt-pairs">${sheet.nodes.map((r) => pair(r, P)).join('')}</div></div>` : '';
+  const thev = sheet.thev && sheet.thev.length ? `<div class="pt-group"><h3 class="label">Thevenin, seen by the load (${esc(sheet.load)})</h3><div class="pt-pairs">${
+    sheet.thev.map((r) => pair(r, P)).join('')}</div></div>` : '';
 
   const marks = Object.values(P.marks);
   const right = marks.filter((m) => m.state === 'right').length;
@@ -67,13 +69,49 @@ export function practicePanel(sheet, P) {
   const letter = `<p class="help small pletter">${P.lettering
     ? '<b>Click a junction dot on the board</b> to letter it; click a lettered one to clear it. <button class="link" data-act="practice-letter">Done</button>'
     : `<button class="link" data-act="practice-letter">Letter a point</button> (A, B, …) to be asked its voltage to ground.`}</p>`;
-  return `${head}<p class="help">${ask}</p>${sp}${table}${totals}${nodes}${letter}${status}${hint}${work}
+  return `${head}<p class="help">${ask}</p>${shapeControls(P)}${sp}${table}${totals}${nodes}${thev}${letter}${status}${hint}${work}
     <div class="row-btns pbtns">
       <button class="btn primary" data-act="practice-check">Check</button>
       <button class="btn" data-act="practice-work" title="Tests your numbers against each other (Ohm's law, currents in and out, loops) without using the answers">Check my work</button>
       ${P.shown ? '<button class="btn" data-act="practice-hide">Hide answers</button>' : '<button class="btn" data-act="practice-show">Show answers</button>'}
       ${P.kind !== 'board' ? '<button class="btn" data-act="practice-new">New circuit</button>' : ''}
     </div>${peek}`;
+}
+
+/** Change the dealt circuit's shape: the divider's taps and loads, the bridge's load. */
+function shapeControls(P) {
+  const sp = P.spec;
+  if (P.kind === 'bleeder' && sp && sp.chain) {
+    const n = sp.chain.length - 1;
+    const taps = [...'ABCDEFGH'].slice(0, n);
+    const loads = taps.map((t, i) => {
+      const on = !(sp.off && sp.off[i]);
+      return `<button class="chip ${on ? 'on' : ''}" data-act="practice-load" data-i="${i}" aria-pressed="${on}" title="${on ? 'Take' : 'Put'} the load on ${t} ${on ? 'off' : 'back'}">Load on ${t}</button>`;
+    }).join('');
+    return `<div class="pshape"><span class="label">Shape</span>
+      <button class="chip" data-act="practice-tap-add" ${n >= 7 ? 'disabled' : ''}>+ Add a tap</button>
+      <button class="chip" data-act="practice-tap-remove" ${n <= 1 ? 'disabled' : ''}>− Remove a tap</button>${loads}</div>`;
+  }
+  if (P.kind === 'bridge' && sp && sp.arms) {
+    return `<div class="pshape"><span class="label">Shape</span>${sp.load
+      ? '<button class="chip on" data-act="practice-bridge-load" aria-pressed="true" title="Take the load out">Load across A–B</button>'
+      : '<button class="chip" data-act="practice-bridge-load" aria-pressed="false">Add a load across A–B</button>'}</div>`;
+  }
+  return '';
+}
+
+/** The bridge's question before it's dealt. */
+export function bridgeLoadQuestion() {
+  return `<form method="dialog" class="pdlg">
+    <div class="card-head"><span class="label">Wheatstone bridge</span><h2>Add a load resistor across the middle?</h2></div>
+    <p class="help">A load from A to B draws current through the middle, so it's no longer two plain dividers. You'd find R<sub>th</sub> with
+      the load taken out (Thevenin), then the load's current, then everything else.</p>
+    <div class="pchoices">
+      <button class="pchoice" data-practice-kind="bridge" data-load="0"><b>No, just the bridge</b><span>Four arms, V<sub>A</sub>, V<sub>B</sub> and the output.</span></button>
+      <button class="pchoice" data-practice-kind="bridge" data-load="1"><b>Yes, add a load</b><span>Adds V<sub>th</sub>, R<sub>th</sub> and the load's current.</span></button>
+    </div>
+    <div class="row-btns"><button class="btn" value="cancel">Cancel</button></div>
+  </form>`;
 }
 
 /** The chooser shown by the Practice button. */

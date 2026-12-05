@@ -533,3 +533,11 @@ body.th-preview .board-wrap { box-shadow: inset 0 0 0 3px var(--sel), 0 16px 32p
 .pchoice:hover:not(:disabled) { border-color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel); }
 .pchoice:disabled { opacity: .5; cursor: default; }
 .pletter { margin-top: 10px !important; }
+.pshape { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.pshape .label { margin-right: 4px; }
+.chip { font: 700 13px/1 var(--f-sans); color: var(--ink); background: var(--faceplate-2); border: 1px solid var(--hairline);
+  border-radius: 99px; padding: 7px 11px; cursor: pointer; }
+.chip:hover:not(:disabled) { border-color: var(--sel); }
+.chip:disabled { opacity: .45; cursor: default; }
+.chip.on { background: color-mix(in srgb, var(--sel) 16%, var(--faceplate-2)); border-color: var(--sel); }
+.chip[aria-pressed="false"]:not([data-act="practice-bridge-load"]) { color: var(--ink-muted); text-decoration: line-through; }

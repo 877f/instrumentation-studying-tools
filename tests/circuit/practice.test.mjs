@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { practiceSheet, gradeCell, checkWork, hintFor, gradeAll, unitOf } from '../../static/circuit/js/core/practice.js';
-import { bleederCircuit, bridgeCircuit, BOOK_BLEEDER, randomSpec, practiceCircuit, SP_SHAPE_NAMES, seriesParallelCircuit }
+import { bleederCircuit, bridgeCircuit, BOOK_BLEEDER, randomSpec, practiceCircuit, SP_SHAPE_NAMES, seriesParallelCircuit, addTap, removeTap, toggleLoad }
   from '../../static/circuit/js/core/practice-circuits.js';
 import { reduceCircuit, comboText } from '../../static/circuit/js/core/reduce.js';
 import { partBox } from '../../static/circuit/js/views/schematic.js';
@@ -112,7 +112,7 @@ test('the bridge: V_A, V_B and V_out with its sign', () => {
   assert.equal(loaded.reduce.ok, false);
   assert.ok(loaded.answers.has('RL:I'));
   assert.equal(checkWork(loaded, entries(loaded)).at(-1).level, 'ok');
-  assert.match(hintFor('RL:I', loaded), /voltage divided by its resistance/);
+  assert.match(hintFor('RL:I', loaded), /Thevenin voltage, divided by the Thevenin resistance plus the load/);
 });
 
 test('the table follows the board: add a branch and it gets rows', () => {
@@ -225,4 +225,62 @@ test('lettered points are drawn on the board and other labels keep clear of them
       assert.ok(!overlaps(m, nameBox(j.layout.x, j.layout.y, j.params.name)), `${id}'s label covers point ${j.params.name}`);
     }
   }
+});
+
+test('a bridge with a load: V_th and R_th with the load taken out, and the load current', () => {
+  const [R1, R2, R3, R4, RL, V] = [1000, 2200, 1500, 1000, 4700, 12];
+  const { circuit, roles } = bridgeCircuit({ V, arms: [R1, R2, R3, R4], load: RL });
+  assert.deepEqual(roles, { RL: 'load' });
+  const sh = practiceSheet(circuit, { kind: 'bridge' });
+  assert.equal(sh.load, 'RL');
+  const Vth = V * (R2 / (R1 + R2) - R4 / (R3 + R4));
+  const Rth = (R1 * R2) / (R1 + R2) + (R3 * R4) / (R3 + R4);
+  assert.deepEqual(sh.thev.map((r) => r.label), ['V_th', 'R_th']);
+  near(sh.answers.get('Vth').value, Vth);
+  near(sh.answers.get('Rth').value, Rth);
+  near(sh.answers.get('RL:I').value, Math.abs(Vth) / (Rth + RL));
+  // with the load in, V_A drops by I_L × (R1 ∥ R2) from its open value, and V_B rises by I_L × (R3 ∥ R4)
+  const IL = Vth / (Rth + RL);
+  near(sh.answers.get('V:A').value, V * R2 / (R1 + R2) - IL * (R1 * R2) / (R1 + R2));
+  near(sh.answers.get('V:B').value, V * R4 / (R3 + R4) + IL * (R3 * R4) / (R3 + R4));
+  assert.match(hintFor('Rth', sh), /short the supply/);
+  assert.equal(practiceSheet(bridgeCircuit({ V, arms: [R1, R2, R3, R4] }).circuit, { kind: 'bridge' }).thev.length, 0, 'no load, no Thevenin rows');
+});
+
+test('the divider’s shape: add and remove taps, switch loads off and on', () => {
+  let spec = { ...BOOK_BLEEDER, book: true };
+  spec = addTap(spec, () => 0.5);
+  assert.equal(spec.chain.length, 4);
+  assert.equal(spec.chain.at(-1), 6.2e3, 'the bleeder stays at the bottom');
+  assert.equal(spec.loads.length, 3);
+  assert.equal(spec.book, false);
+  let { circuit, roles } = bleederCircuit(spec);
+  let sh = practiceSheet(circuit, { kind: 'bleeder', roles });
+  assert.deepEqual(sh.nodes.map((r) => r.label), ['V_A', 'V_B', 'V_C']);
+  assert.deepEqual(sh.parts.filter((p) => p.role).map((p) => `${p.id} ${p.role}`), ['R4 bleeder', 'RL1 load', 'RL2 load', 'RL3 load']);
+  assert.ok(sh.reduce.ok);
+  const boxes = circuit.components.filter((c) => c.type !== 'junction').map((c) => [c.id, partBox(c)]);
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.ok(!overlaps(boxes[i][1], boxes[j][1]), `${boxes[i][0]} on ${boxes[j][0]}`);
+  // RL2 off: its row goes, B is still a tap
+  spec = toggleLoad(spec, 1);
+  ({ circuit, roles } = bleederCircuit(spec));
+  sh = practiceSheet(circuit, { kind: 'bleeder', roles });
+  assert.ok(!sh.answers.has('RL2:I'));
+  assert.deepEqual(sh.nodes.map((r) => r.label), ['V_A', 'V_B', 'V_C']);
+  assert.ok(toggleLoad(spec, 1).loads[1] > 0 && !toggleLoad(spec, 1).off[1], 'back on with the same value');
+  // back to one tap; never fewer
+  spec = removeTap(removeTap(spec));
+  assert.deepEqual([spec.chain.length, spec.loads.length], [2, 1]);
+  assert.equal(removeTap(spec), spec);
+  sh = practiceSheet(bleederCircuit(spec).circuit, { kind: 'bleeder' });
+  assert.deepEqual(sh.parts.map((p) => `${p.id}${p.role ? ` ${p.role}` : ''}`), ['R1', 'R2 bleeder', 'RL1 load']);
+});
+
+test('roles come from the board: the bleeder is found even after an edit', () => {
+  const { circuit } = bleederCircuit(BOOK_BLEEDER);
+  // no roles passed in at all
+  const sh = practiceSheet(circuit, { kind: 'bleeder' });
+  assert.deepEqual(sh.parts.filter((p) => p.role).map((p) => `${p.id} ${p.role}`), ['R3 bleeder', 'RL1 load', 'RL2 load']);
+  // outside a divider, nothing is called a bleeder
+  assert.ok(!practiceSheet(circuit, { kind: 'board' }).parts.some((p) => p.role === 'bleeder'));
 });

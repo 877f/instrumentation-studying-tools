@@ -27,8 +27,8 @@ import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, led
 import { encode as ccEncode } from './core/colorcode.js';
 import { touches, joinPart } from './core/splice.js';
 import { practiceSheet, gradeAll, checkWork } from './core/practice.js';
-import { practiceCircuit, randomSpec, BOOK_BLEEDER } from './core/practice-circuits.js';
-import { practicePanel, practiceChooser } from './views/practice.js';
+import { practiceCircuit, randomSpec, BOOK_BLEEDER, addTap, removeTap, toggleLoad } from './core/practice-circuits.js';
+import { practicePanel, practiceChooser, bridgeLoadQuestion } from './views/practice.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/guide#/study/dc-circuits/formulas';
@@ -575,10 +575,12 @@ function openPracticeChooser() {
 }
 
 /** kind: 'sp' | 'bleeder' | 'bridge' deal a new circuit (undo brings the old board back); 'board' uses what's there. */
-function startPractice(kind) {
+function startPractice(kind, opts = {}) {
   let spec = null, built = null, roles = {};
   if (kind !== 'board') {
-    spec = kind === 'bleeder' && !S.bookDone ? { ...BOOK_BLEEDER, book: true } : randomSpec(kind);
+    const same = S.practice && S.practice.kind === kind && S.practice.spec;
+    const o = { load: opts.load ?? !!(same && same.load), taps: same && same.chain ? same.chain.length - 1 : 2 };
+    spec = kind === 'bleeder' && !S.bookDone ? { ...BOOK_BLEEDER, book: true } : randomSpec(kind, Math.random, o);
     if (spec.book) S.bookDone = true;
     ({ circuit: built, roles } = practiceCircuit(kind, spec, { registry }));
   }
@@ -594,13 +596,31 @@ function startPractice(kind) {
     S.highlight = new Set();
   }
   S.practice = { kind, spec, roles, entries: {}, marks: {}, work: null, shown: false, peek: false, hintKey: null,
-    sig: wiringSig(S.circuit), prevOverlay };
+    sig: wiringSig(S.circuit), dealt: wiringSig(S.circuit), prevOverlay };
   S.overlay = false;
   S.tool = 'select';
   afterChange();
   if (built) fit();
   render();
   toast(built ? 'Fill in the table. Undo (Ctrl+Z) brings back your old board.' : 'Fill in the table for the circuit on the board.');
+}
+
+/** Rebuild the dealt circuit with a new shape (a tap added, a load taken off). Asks first if the board was edited. */
+function reshapePractice(spec) {
+  const P = S.practice;
+  if (!P || !spec || spec === P.spec) return;
+  if (wiringSig(S.circuit) !== P.dealt
+    && !window.confirm('This rebuilds the circuit from its numbers, so your own changes to the board go (Undo brings them back). Rebuild it?')) return;
+  const { circuit } = practiceCircuit(P.kind, spec, { registry });
+  if (S.pending) cancelWire();
+  pushUndo();
+  S.circuit = circuit;
+  S.probes = { red: null, black: null };
+  S.sel = null;
+  Object.assign(P, { spec, entries: {}, marks: {}, work: null, shown: false, hintKey: null, dealt: wiringSig(circuit) });
+  afterChange();
+  fit();
+  render();
 }
 
 function endPractice() {
@@ -1877,6 +1897,22 @@ function act(name, el) {
       render();
       return;
     }
+    case 'practice-tap-add':
+      if (S.practice && S.practice.spec) reshapePractice(addTap(S.practice.spec));
+      return;
+    case 'practice-tap-remove':
+      if (S.practice && S.practice.spec) reshapePractice(removeTap(S.practice.spec));
+      return;
+    case 'practice-load':
+      if (S.practice && S.practice.spec) reshapePractice(toggleLoad(S.practice.spec, Number(el.dataset.i)));
+      return;
+    case 'practice-bridge-load': {
+      const sp = S.practice && S.practice.spec;
+      if (!sp) return;
+      if (sp.load) { const { load, ...rest } = sp; void load; reshapePractice(rest); }
+      else reshapePractice({ ...sp, load: randomSpec('bridge', Math.random, { load: true }).load });
+      return;
+    }
     case 'practice-letter':
       S.lettering = !S.lettering;
       if (S.lettering) { S.tool = 'select'; S.armed = null; if (S.pending) cancelWire(); }
@@ -2098,8 +2134,10 @@ async function boot() {
   $('practiceDlg').addEventListener('click', (e) => {
     const b = e.target.closest('[data-practice-kind]');
     if (!b) return;
+    e.preventDefault();
+    if (b.dataset.practiceKind === 'bridge' && b.dataset.load === undefined) { $('practiceDlg').innerHTML = bridgeLoadQuestion(); return; }
     $('practiceDlg').close();
-    startPractice(b.dataset.practiceKind);
+    startPractice(b.dataset.practiceKind, { load: b.dataset.load === '1' });
   });
   $('formulaBtn').onclick = () => { S.formulas = !S.formulas; save(); render(); };
   $('guessBtn').onclick = () => { S.guessFirst = !S.guessFirst; save(); render(); };

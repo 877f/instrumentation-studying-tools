@@ -9,6 +9,7 @@ import { solve } from './solver.js';
 import { buildNetlist } from './netlist.js';
 import { resistanceOf } from './bridge.js';
 import { reduceCircuit, findInTree } from './reduce.js';
+import { thevenin } from './thevenin.js';
 import { parseEng, formatEng } from './units.js';
 import { registry as defaultRegistry } from '../components/registry.js';
 
@@ -39,9 +40,27 @@ export function practiceSheet(circuit, spec = {}, opts = {}) {
   const partsC = comps.filter((c) => c.type !== 'vsource' && c.def.pins.length === 2 && resistanceOf(c) !== null).sort((x, y) => natural(x.id, y.id));
   if (!partsC.length) return { ok: false, message: 'Put some resistors on the board first.' };
   if (!sources.length) return { ok: false, message: 'Add a DC supply.' };
-  const roles = spec.roles || {};
   const answers = new Map();
   const add = (row) => { answers.set(row.key, row); return row; };
+
+  // named points (junctions with a name, like the taps A and B)
+  const names = new Map();
+  const named = [];
+  for (const c of comps.filter((x) => x.type === 'junction' && x.params.name).sort((x, y) => natural(x.params.name, y.params.name))) {
+    const name = String(c.params.name);
+    if ([...names.values()].includes(name)) continue;
+    names.set(c.pins.j, name);
+    named.push(c);
+  }
+  // roles come from the board, so an edit or an undo can't leave a stale label: RL… is a load; in a divider,
+  // the other resistor from a lettered tap to ground is the bleeder
+  const roles = { ...(spec.roles || {}) };
+  for (const c of partsC) {
+    const ends = c.def.pins.map((p) => c.pins[p]);
+    if (/^RL/.test(c.id)) roles[c.id] = 'load';
+    else if (spec.kind === 'bleeder' && ends.includes(net.ground) && ends.some((n) => names.has(n))) roles[c.id] = 'bleeder';
+    else if (roles[c.id] === 'bleeder' || roles[c.id] === 'load') delete roles[c.id];
+  }
 
   const parts = partsC.map((c) => {
     const r = result.components[c.id];
@@ -69,21 +88,29 @@ export function practiceSheet(circuit, spec = {}, opts = {}) {
     }
   }
 
-  // named points (junctions with a name, like the taps A and B): their voltage to ground
-  const names = new Map();
-  const nodes = [];
-  for (const c of comps.filter((x) => x.type === 'junction' && x.params.name).sort((x, y) => natural(x.params.name, y.params.name))) {
-    const name = String(c.params.name);
-    if ([...names.values()].includes(name)) continue;
-    names.set(c.pins.j, name);
-    nodes.push(add({ key: `V:${name}`, label: `V_${name}`, unit: 'V', value: result.components[c.id].pins.j.v ?? 0, signed: true, node: c.pins.j }));
-  }
+  // the named points' voltage to ground
+  const nodes = named.map((c) => add({ key: `V:${c.params.name}`, label: `V_${c.params.name}`, unit: 'V',
+    value: result.components[c.id].pins.j.v ?? 0, signed: true, node: c.pins.j }));
+  const thev = [];
+  let load = null;
   if (spec.kind === 'bridge') {
     const A = nodes.find((n) => n.label === 'V_A'), B = nodes.find((n) => n.label === 'V_B');
-    if (A && B) nodes.push(add({ key: 'Vout', label: 'V_out', note: 'V_A − V_B', unit: 'V', value: A.value - B.value, signed: true, from: A.node, to: B.node }));
+    const JA = named.find((c) => c.params.name === 'A'), JB = named.find((c) => c.params.name === 'B');
+    if (A && B) {
+      nodes.push(add({ key: 'Vout', label: 'V_out', note: 'V_A − V_B', unit: 'V', value: A.value - B.value, signed: true, from: A.node, to: B.node }));
+      // a load across A–B: Thevenin with it taken out
+      load = partsC.find((c) => { const e = c.def.pins.map((p) => c.pins[p]); return e.includes(A.node) && e.includes(B.node); }) || null;
+      if (load) {
+        const th = thevenin(circuit, `${JA.id}.j`, `${JB.id}.j`, { registry, load: load.id });
+        if (!th.error && Number.isFinite(th.Rth)) {
+          thev.push(add({ key: 'Vth', label: 'V_th', note: 'load out, V_A − V_B', unit: 'V', value: th.Vth, signed: true }));
+          thev.push(add({ key: 'Rth', label: 'R_th', note: 'load out, supply shorted', unit: 'Ω', value: th.Rth }));
+        }
+      }
+    }
   }
 
-  return { ok: true, supply, parts, totals, nodes, answers, reduce,
+  return { ok: true, supply, parts, totals, nodes, thev, load: load ? load.id : null, answers, reduce,
     topo: { parts, source: topoSource, ground: net.ground, names } };
 }
 
@@ -141,6 +168,11 @@ export function hintFor(key, sheet) {
   if (key === 'RT') return 'Start at the end farthest from the supply. Combine parallel groups and series pairs until one resistance is left.';
   if (key === 'IT') return 'The supply voltage, divided by the total resistance.';
   if (key === 'Vout') return 'The voltage at A minus the voltage at B. Work out each one to ground first.';
+  if (key === 'Vth') return 'Take the load out. Each side is then a plain divider: the voltage at A minus the voltage at B.';
+  if (key === 'Rth') return 'Take the load out and short the supply. From A to B: the two left arms in parallel, in series with the two right arms in parallel.';
+  if (sheet.load === key.split(':')[0]) {
+    return key.endsWith(':I') ? 'The Thevenin voltage, divided by the Thevenin resistance plus the load.' : "The load's current times its resistance.";
+  }
   if (key.startsWith('V:')) {
     const name = key.slice(2);
     return `The voltage from ${name} down to ground: the supply minus every drop above ${name}, or the drops below ${name} added up.`;

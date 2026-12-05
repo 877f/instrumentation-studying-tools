@@ -50,7 +50,7 @@ export function bleederCircuit(spec, opts = {}) {
       const j = add('junction', X, 220 + 160 * i, 0, { name: TAPS[i] });
       w(`${id}.b`, `${j}.j`);
       above = `${j}.j`;
-      const RL = spec.loads[i];
+      const RL = spec.off && spec.off[i] ? null : spec.loads[i];
       if (RL) {
         const lid = `RL${i + 1}`, x = X + 160 * (n - i);
         add('resistor', x, 220 + 160 * i + 120, 1, { R: RL, Pmax: 0.25 }, { id: lid });
@@ -71,6 +71,27 @@ export function bleederCircuit(spec, opts = {}) {
   w(`${rails[0][1]}.j`, 'GND1.g');
   for (let i = 1; i < rails.length; i++) w(`${rails[i][1]}.j`, `${rails[i - 1][1]}.j`);
   return { circuit: c, roles };
+}
+
+/* Editing a divider's shape: each returns a new spec. A new tap goes at the bottom, just above the bleeder,
+   with values in the same range as the bleeder; removing takes the bottom tap away. */
+export const tapNames = (spec) => [...TAPS.slice(0, spec.chain.length - 1)];
+export function addTap(spec, rnd = Math.random) {
+  const n = spec.chain.length - 1;
+  if (n >= TAPS.length - 1) return spec;
+  const d = 10 ** Math.floor(Math.log10(spec.chain[n]));
+  const chain = [...spec.chain.slice(0, n), value(rnd, E24, [d]), spec.chain[n]];
+  return { ...spec, book: false, chain, loads: [...spec.loads, value(rnd, E12, [d * 10, d * 100])], off: [...(spec.off || []), false] };
+}
+export function removeTap(spec) {
+  const n = spec.chain.length - 1;
+  if (n <= 1) return spec;
+  return { ...spec, book: false, chain: [...spec.chain.slice(0, n - 1), spec.chain[n]], loads: spec.loads.slice(0, n - 1), off: (spec.off || []).slice(0, n - 1) };
+}
+export function toggleLoad(spec, i) {
+  const off = Array.from({ length: spec.loads.length }, (_, k) => !!(spec.off && spec.off[k]));
+  off[i] = !off[i];
+  return { ...spec, book: spec.book && !off.some(Boolean), off };
 }
 
 export function randomBleeder(rnd = Math.random, taps = 2) {
@@ -103,11 +124,11 @@ export function bridgeCircuit(spec, opts = {}) {
   return { circuit: c, roles: spec.load ? { RL: 'load' } : {} };
 }
 
-export function randomBridge(rnd = Math.random) {
+export function randomBridge(rnd = Math.random, withLoad = false) {
   const V = pick(rnd, [5, 10, 12, 15, 20, 24]);
   let arms;
   do arms = Array.from({ length: 4 }, () => value(rnd, E12, [1e3])); while (Math.abs(arms[0] / arms[1] - arms[2] / arms[3]) < 0.02);
-  return { V, arms };
+  return withLoad ? { V, arms, load: value(rnd, E12, [1e3, 10e3]) } : { V, arms };
 }
 
 /* Series-parallel: a handful of shapes a final uses, each with fresh values. The supply sits at (100, 240), so its
@@ -177,8 +198,8 @@ export function practiceCircuit(kind, spec, opts = {}) {
   return seriesParallelCircuit(spec, opts);
 }
 
-export function randomSpec(kind, rnd = Math.random) {
-  if (kind === 'bleeder') return randomBleeder(rnd);
-  if (kind === 'bridge') return randomBridge(rnd);
+export function randomSpec(kind, rnd = Math.random, opts = {}) {
+  if (kind === 'bleeder') return randomBleeder(rnd, opts.taps || 2);
+  if (kind === 'bridge') return randomBridge(rnd, !!opts.load);
   return randomSeriesParallel(rnd);
 }
