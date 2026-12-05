@@ -178,6 +178,8 @@ class StudyChapter:
         self.kicker = meta.get("kicker", "")
         self.tag = meta.get("tag", "")
         self.intro = meta.get("intro", "")
+        # "bench": the guide belongs to Circuit Bench (opened from its Formulas links), not the Old assignments list
+        self.home = meta.get("home")
         self.sections = meta["sections"]
         self.section_ids = [s["id"] for s in self.sections]
         mod_name = "study_" + re.sub(r"\W", "_", self.id)
@@ -285,7 +287,7 @@ class StudyChapter:
 
     def summary(self):
         return {"id": self.id, "type": self.type, "title": self.title, "name": self.name, "number": self.number,
-                "kicker": self.kicker, "tag": self.tag, "section_count": len(self.sections),
+                "kicker": self.kicker, "tag": self.tag, "home": self.home, "section_count": len(self.sections),
                 "type_ids": [t.id for t in self.types],
                 "subtitle": f"{len(self.sections)} sections · {len(self.types)} kinds of problem"}
 

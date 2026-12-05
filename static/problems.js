@@ -66,7 +66,7 @@ function problemModuleView(c) {
   const m = pmod(c);
   const tried = pTotals(m).answers;
   const setup = c.modes.length || c.settings.length;
-  app.innerHTML = `${rail('#/', 'Chapters')}
+  app.innerHTML = `${rail('#/', 'Old assignments')}
     <header class="page-head"><div class="label">Problem set</div><h1>${esc(c.title)}</h1>
       <p class="lede">${esc(c.intro)}</p>
       ${c.reminder ? `<p class="reminder">${esc(c.reminder).replace(/ ([=×÷]) /g, ' $1 ')}</p>` : ''}</header>

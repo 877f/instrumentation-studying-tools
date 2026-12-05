@@ -15,7 +15,10 @@ const SG_KEYS = { progress: 'inn.study.v1', prefs: 'inn.study.prefs.v1', quiz: '
 const SG = { prog: null, prefs: null, quiz: undefined, lastQuiz: null, practice: {}, textbook: {}, deck: null };
 const CH_TABS = { sections: 'Sections', formulas: 'Formulas', quiz: 'Quiz', cards: 'Cards', progress: 'Progress' };
 const SEC_TABS = { learn: 'Learn', practice: 'Practice', formulas: 'Formulas', cards: 'Cards', textbook: 'Textbook' };
-const chTabs = (c) => Object.keys(CH_TABS).filter((t) => t !== 'formulas' || c.formula_page);
+/* A guide whose home is the bench (DC Circuits & Components) is a reference for Circuit Bench: explanations
+   and formulas only. Its practice, quiz, cards and progress are hidden, not deleted (drop "home" to bring them back). */
+const isRef = (c) => c.home === 'bench';
+const chTabs = (c) => Object.keys(CH_TABS).filter((t) => (t !== 'formulas' || c.formula_page) && (!isRef(c) || t === 'sections' || t === 'formulas'));
 const STUDY_ROUTES = { study: (arg, token) => studyRoute(token) };
 
 /* ------------------------------------------------------- progress (this browser) */
@@ -82,6 +85,7 @@ async function studyRoute(token) {
   const c = await getChapter(cid);
   if (token !== renderToken) return;
   if (c.type !== 'study') return go('#/', true);
+  if (isRef(c) && a === 'quiz') return go(`#/study/${c.id}`, true);
   if (a === 'quiz' && b === 'run') return sgQuiz() && sgQuiz().chapter === c.id ? quizRunView(c) : go(`#/study/${c.id}/quiz`, true);
   if (a === 'quiz' && b === 'results') return SG.lastQuiz ? quizResultsView(c) : go(`#/study/${c.id}/quiz`, true);
   const sec = c.sections.find((s) => s.id === a);
@@ -107,9 +111,9 @@ function studyCard(c) {
 }
 
 async function studyLandingView(token) {
-  const list = (await getChapters()).filter((c) => c.type === 'study');
+  const list = (await getChapters()).filter((c) => c.type === 'study' && !isRef(c));
   if (token !== renderToken) return;
-  app.innerHTML = `${rail('#/', 'Home')}
+  app.innerHTML = `${rail('#/', 'Old assignments')}
     <header class="page-head"><div class="label">Study guide</div><h1>Study guide</h1>
       <p class="lede">Formula cards, practice with fresh numbers, quizzes and flashcards.</p></header>
     <section class="bays" aria-label="Study-guide chapters">${list.map(studyCard).join('')}</section>
@@ -123,20 +127,21 @@ function sectionList(c) {
   return `<ul class="part-list">${c.sections.map((s, i) => {
     const ms = sgMastery(c.id, secTypes(s));
     return `<li>${band(i + 1)}<a href="#/study/${esc(c.id)}/${esc(s.id)}">${esc(s.id)} · ${esc(s.title)}</a>
-      <span class="pm">${ms.m}/${ms.n}</span></li>`;
+      ${isRef(c) ? '' : `<span class="pm">${ms.m}/${ms.n}</span>`}</li>`;
   }).join('')}</ul>`;
 }
 
 function chapterPage(c, tab, focus) {
   const ms = sgMastery(c.id, c.type_ids);
-  app.innerHTML = `${rail('#/', 'Chapters')}
+  const ref = isRef(c);
+  app.innerHTML = `${ref ? rail('/', 'Circuit Bench') : rail('#/', 'Old assignments')}
     <div class="ch-grid">
       <header class="page-head"><div class="head-row">
-        <div class="head-text"><div class="label">${esc(c.kicker)}</div><h1>${esc(c.title)}</h1></div>
-        <div class="head-meter"><div class="bezel">${miniMeterSVG({ key: 'stmini:' + c.id, value: ms.m, max: ms.n,
-          label: `${ms.m} of ${ms.n} mastered` })}</div><span>${ms.m}/${ms.n}</span></div>
+        <div class="head-text"><div class="label">${esc(ref ? 'Circuit Bench guide' : c.kicker)}</div><h1>${esc(c.title)}</h1></div>
+        ${ref ? '' : `<div class="head-meter"><div class="bezel">${miniMeterSVG({ key: 'stmini:' + c.id, value: ms.m, max: ms.n,
+          label: `${ms.m} of ${ms.n} mastered` })}</div><span>${ms.m}/${ms.n}</span></div>`}
       </div><p class="lede">${esc(c.intro)}</p></header>
-      <aside class="ch-aside">${studyMeter(c, ms)}${sectionList(c)}</aside>
+      <aside class="ch-aside">${ref ? '' : studyMeter(c, ms)}${sectionList(c)}</aside>
       <div class="ch-main">
         <nav class="tabs">${chTabs(c).map((t) => `<a href="#/study/${esc(c.id)}/${t}"
           class="${t === tab ? 'on' : ''}" ${t === tab ? 'aria-current="page"' : ''}>${CH_TABS[t]}</a>`).join('')}</nav>
@@ -156,28 +161,31 @@ function sectionsTab(c, el) {
       <span class="bubble" aria-hidden="true"><b>${esc(ch)}</b><i>${esc(n || '')}</i></span>
       <span class="lvl-body"><span class="lvl-title">${esc(s.id)} · ${esc(s.title)}</span>
         <span class="lvl-desc">${esc(s.topics)}</span>
-        <span class="lvl-stat"><span class="leds" aria-hidden="true">${secTypes(s).map((t) =>
+        ${isRef(c) ? '' : `<span class="lvl-stat"><span class="leds" aria-hidden="true">${secTypes(s).map((t) =>
           `<i class="${sgStat(c.id, t).last_correct ? 'on' : ''}"></i>`).join('')}</span>
-          <span>${ms.pct}% mastered${seen ? ` · ${ago(seen)}` : ''}</span></span></span>
+          <span>${ms.pct}% mastered${seen ? ` · ${ago(seen)}` : ''}</span></span>`}</span>
       <span class="chev" aria-hidden="true"></span></a>`;
   }).join('')}</div>
-  <p class="fine">Pick a section for its formula card, practice with fresh numbers and flashcards.
-    The Quiz tab mixes sections. ${canSave ? 'Progress is saved in this browser only.' : "This browser isn't saving progress."}</p>`;
+  <p class="fine">${isRef(c) ? 'Pick a topic for its explanation, a worked example and its formulas.'
+    : `Pick a section for its formula card, practice with fresh numbers and flashcards.
+    The Quiz tab mixes sections. ${canSave ? 'Progress is saved in this browser only.' : "This browser isn't saving progress."}`}</p>`;
 }
 
 /* --------------------------------------------------------------- section page */
 
 function sectionView(c, sec, tab) {
-  const tabs = Object.keys(SEC_TABS).filter((t) => (t !== 'textbook' || (c.textbook && sec.textbook)) && (t !== 'learn' || sec.learn));
-  if (!tabs.includes(tab)) tab = tabs.includes('learn') ? 'learn' : 'practice';
+  const ref = isRef(c);
+  const tabs = Object.keys(SEC_TABS).filter((t) => (t !== 'textbook' || (c.textbook && sec.textbook)) && (t !== 'learn' || sec.learn)
+    && (!ref || (t !== 'practice' && t !== 'cards')));
+  if (!tabs.includes(tab)) tab = tabs.includes('learn') ? 'learn' : ref ? 'formulas' : 'practice';
   const ms = sgMastery(c.id, secTypes(sec));
   app.innerHTML = `${rail(`#/study/${esc(c.id)}`, c.title)}
     <div class="sg-page">
       <header class="page-head"><div class="head-row">
         <div class="head-text"><div class="label sg-kick">${secBand(c, sec.id)}${esc(c.kicker)} · Section ${esc(sec.id)}</div>
           <h1>${esc(sec.title)}</h1></div>
-        <div class="head-meter sg-always"><div class="bezel">${miniMeterSVG({ key: `stsec:${c.id}:${sec.id}`, value: ms.m,
-          max: ms.n, label: `${ms.m} of ${ms.n} kinds mastered` })}</div><span>${ms.m}/${ms.n}</span></div>
+        ${ref ? '' : `<div class="head-meter sg-always"><div class="bezel">${miniMeterSVG({ key: `stsec:${c.id}:${sec.id}`, value: ms.m,
+          max: ms.n, label: `${ms.m} of ${ms.n} kinds mastered` })}</div><span>${ms.m}/${ms.n}</span></div>`}
       </div></header>
       <nav class="tabs">${tabs.map((t) => `<a href="#/study/${esc(c.id)}/${esc(sec.id)}/${t}" class="${t === tab ? 'on' : ''}"
         ${t === tab ? 'aria-current="page"' : ''}>${SEC_TABS[t]}</a>`).join('')}</nav>
@@ -235,8 +243,8 @@ function sgLearnTab(c, sec, el) {
       <ol class="sg-steps">${ex.steps.map((s) => `<li>${txt(s)}</li>`).join('')}</ol>
       <p class="sg-ans">Answer: <b class="mono">${txt(ex.answer)}</b></p>
       ${(ex.notes || []).map((n) => `<div class="note">${txt(n)}</div>`).join('')}</section>` : ''}
-    <div class="sg-learn-go"><a class="btn primary" href="#/study/${esc(c.id)}/${esc(sec.id)}/practice">Practice with fresh numbers</a>
-      ${L.bench ? `<a class="btn" href="${esc(L.bench.href)}">${esc(L.bench.label)}</a>` : ''}</div>`;
+    <div class="sg-learn-go">${isRef(c) ? '' : `<a class="btn primary" href="#/study/${esc(c.id)}/${esc(sec.id)}/practice">Practice with fresh numbers</a>`}
+      ${L.bench ? `<a class="btn ${isRef(c) ? 'primary' : ''}" href="${esc(L.bench.href)}">${esc(L.bench.label)}</a>` : ''}</div>`;
 }
 
 /* ------------------------------------------------- one problem: practice and textbook */

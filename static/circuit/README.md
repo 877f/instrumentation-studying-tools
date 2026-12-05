@@ -2,8 +2,8 @@
 
 A DC circuit builder and multimeter safety trainer that runs entirely in the browser.
 
-- `/tools/circuit` is the landing page.
-- `/tools/circuit/bench` is the editor and meter.
+- `/` (the site's front page) and `/tools/circuit/bench` are the editor and meter. Its top bar links to the Guide (`/guide`) and Old assignments (`/old`); a `#/...` hash from the old home page forwards to `/old`.
+- `/tools/circuit` is the about page.
 - `/tools/circuit/debug` is the solver debug page (paste circuit JSON, see every value).
 
 ## Using the bench
@@ -47,7 +47,7 @@ The circuit autosaves in the browser. **Share** copies a link that holds the who
 
 **Let me guess first** (top bar, off by default, remembered) hides each panel answer behind a box with Check and Show me. A guess is right within 1 %; a wrong one gets a words-only hint (wrong sign, a power of 10 off, close, or the panel's own hint). The answer stays revealed until its value changes, so editing the circuit asks for a new guess. Req blocks keep their own check, which is always on. With **Show formulas** on, each revealed answer also shows its formula with the numbers.
 
-Values come from the solve with the meter in the circuit, so they agree with the display. Nothing shows for a setup mistake (the warnings cover those) or for a part inside a Req block whose Req isn't checked yet. Each formula links to the DC Circuits study guide's formula page (`/#/study/dc-circuits/formulas/<id>`). The logic is `js/core/explain.js`, tested in `tests/circuit/explain.test.mjs`.
+Values come from the solve with the meter in the circuit, so they agree with the display. Nothing shows for a setup mistake (the warnings cover those) or for a part inside a Req block whose Req isn't checked yet. Each formula links to the DC Circuits study guide's formula page (`/guide#/study/dc-circuits/formulas/<id>`). The logic is `js/core/explain.js`, tested in `tests/circuit/explain.test.mjs`.
 
 **Req blocks** (the **Req block** tool) are for working series-parallel circuits by hand. A block sits on the board like one resistor (dashed outline, labelled `Req = ?`). Double-click it, or press **Open**, to open a window with its own small board between ports A and B; build any mix of resistors and further Req blocks in there. Close it and the block is one resistor in series again.
 

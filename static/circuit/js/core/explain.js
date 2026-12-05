@@ -2,7 +2,7 @@
 
    readingFormula(circuit, m, probes, opts) looks at what the probes are across and returns
      { id, title, lines: [[token…]…], text } or null
-   id is the formula's id on the study guide's formula page (/#/study/dc-circuits/formulas/<id>),
+   id is the formula's id on the study guide's formula page (/guide#/study/dc-circuits/formulas/<id>),
    or null when the formula isn't on that page.
    A token is a plain string or { q: 'v'|'i'|'r'|'p', t: '4.00 mA' }, so the view can color
    resistance blue, current green and voltage red. text is the same thing as plain text (for tests).

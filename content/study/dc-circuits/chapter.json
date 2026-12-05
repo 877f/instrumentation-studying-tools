@@ -4,7 +4,8 @@
   "name": "DC Circuits & Components",
   "kicker": "Instrumentation, Automation & Robotics",
   "tag": "DC",
-  "intro": "Ohm's law, dividers, bridges, Thevenin, and the parts we use in lab: pots, LEDs, fuses, capacitors and sensors. Each topic has a plain-English explanation, a worked example, practice with fresh numbers, and a circuit to try on the Circuit Bench.",
+  "home": "bench",
+  "intro": "Ohm's law, dividers, bridges, Thevenin, and the parts we use in lab: pots, LEDs, fuses, capacitors and sensors. Each topic has a plain-English explanation, a worked example, its formulas, and a circuit to open on the bench.",
   "formula_page": [
     {"title": "Ohm's law and power", "items": [
       {"id": "ohm", "section": "1", "name": "Ohm's law", "formula": "V = I × R\nI = V ÷ R\nR = V ÷ I",

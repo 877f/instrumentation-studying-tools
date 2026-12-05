@@ -115,20 +115,26 @@ def page(name):
     return html.replace("</body>", DEV_SCRIPT + "</body>"), 200, {"Cache-Control": "no-store"}
 
 
+# Circuit Bench is the front page. It runs entirely in the browser (static/circuit/); the server only
+# hands out its pages. Old links like /#/ch2 land on the bench, which forwards them to /old#/ch2.
 @app.get("/")
-def index():
-    return page("index.html")
-
-
-# Circuit Bench runs entirely in the browser (static/circuit/); the server only hands out its pages.
-@app.get("/tools/circuit")
-def circuit_bench():
-    return page("circuit/index.html")
-
-
 @app.get("/tools/circuit/bench")
 def circuit_editor():
     return page("circuit/bench.html")
+
+
+# The old home page (worksheets, formula drills, problem sets, study guides), kept as a folder. The same
+# page at /guide opens the bench's own guide (DC Circuits & Components), which isn't listed in the folder.
+@app.get("/old")
+@app.get("/old/")
+@app.get("/guide")
+def old_assignments():
+    return page("index.html")
+
+
+@app.get("/tools/circuit")
+def circuit_bench():
+    return page("circuit/index.html")
 
 
 @app.get("/tools/circuit/debug")
@@ -349,7 +355,7 @@ def study_lookup(body):
 @app.get("/study")
 @app.get("/study/")
 def study_home():
-    return redirect("/#/study")
+    return redirect("/old#/study")
 
 
 @app.post("/api/study/problem")

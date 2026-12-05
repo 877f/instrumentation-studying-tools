@@ -2,12 +2,14 @@
 
 Practice problems with worked solutions for our electronics class. It's live at **https://instrumentationnation.com**.
 
-The home screen lists the study modules. There are three kinds:
+The front page (`/`) is [Circuit Bench](#circuit-bench). Its top bar links to the **Guide** (the DC Circuits & Components topics and formulas, at `/guide`) and to **Old assignments** (`/old`), the earlier home screen. Old links such as `/#/ch2` forward to `/old#/ch2`.
+
+Old assignments lists the study modules. There are four kinds:
 
 - **Worksheet chapters**, such as Chapter 2 and [Chapter 3: Electrical Calculations](#chapter-3-electrical-calculations): numeric problems from a worksheet, explained below.
 - **Formula drills**, such as the Ohm's Law Wheel: you type formulas from memory. See [Ohm's Law Wheel](#ohms-law-wheel).
 - **Problem sets**, such as [Household kWh](#household-kwh) and [Circuit Diagrams](#circuit-diagrams): levels of problems with several answer boxes, drawn as a table or a circuit.
-- **Study guides**, such as [Geometry, Chapter 2](#study-guide-geometry-chapter-2) and [DC Circuits & Components](#study-guide-dc-circuits--components): formula cards, practice with fresh numbers, quizzes, flashcards and saved progress, by section. Also at `/study/`.
+- **Study guides**, such as [Geometry, Chapter 2](#study-guide-geometry-chapter-2): formula cards, practice with fresh numbers, quizzes, flashcards and saved progress, by section. Also at `/study/`. A guide with `"home": "bench"` in its `chapter.json` ([DC Circuits & Components](#study-guide-dc-circuits--components)) belongs to Circuit Bench instead: it isn't listed, and it shows only its explanations and formulas (practice, quiz, cards and progress are hidden, not deleted).
 
 Each worksheet chapter has three tabs:
 
@@ -156,7 +158,7 @@ Defaults I chose:
 
 ## Circuit Bench
 
-A DC circuit builder and multimeter trainer at `/tools/circuit`. It runs entirely in the browser; Flask only serves its pages. The code, and how to add parts or meters, is in [`static/circuit/README.md`](static/circuit/README.md). The solver debug page is at `/tools/circuit/debug`.
+A DC circuit builder and multimeter trainer, and the site's front page (`/`, also `/tools/circuit/bench`; the about page is `/tools/circuit`). It runs entirely in the browser; Flask only serves its pages. The code, and how to add parts or meters, is in [`static/circuit/README.md`](static/circuit/README.md). The solver debug page is at `/tools/circuit/debug`.
 
 **Show formulas** (top bar) puts the formula behind the meter's reading under the meter, with the circuit's own numbers, and links to that formula on the DC Circuits formula page. It's off until you press it, and the bench remembers the setting.
 
@@ -176,7 +178,7 @@ A DC circuit builder and multimeter trainer at `/tools/circuit`. It runs entirel
 
 ## Study guide: DC Circuits & Components
 
-Topics from the Instrumentation, Automation & Robotics class, at `/#/study/dc-circuits`, numbered in the order they were added:
+Topics from the Instrumentation, Automation & Robotics class, at `/guide#/study/dc-circuits` (the bench's **Guide** link), numbered in the order they were added:
 
 | Section | Covers |
 |---|---|

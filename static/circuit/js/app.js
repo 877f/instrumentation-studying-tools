@@ -28,7 +28,7 @@ import { encode as ccEncode } from './core/colorcode.js';
 import { touches, joinPart } from './core/splice.js';
 
 const STORE_KEY = 'circuit-bench:v1';
-const FORMULA_PAGE = '/#/study/dc-circuits/formulas';
+const FORMULA_PAGE = '/guide#/study/dc-circuits/formulas';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const $ = (id) => document.getElementById(id);
 const store = {
