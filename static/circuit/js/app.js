@@ -26,6 +26,9 @@ import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, led
   colorCodePanel, colorCodeClosed, gradeAnswer } from './views/tools.js';
 import { encode as ccEncode } from './core/colorcode.js';
 import { touches, joinPart } from './core/splice.js';
+import { practiceSheet, gradeAll, checkWork } from './core/practice.js';
+import { practiceCircuit, randomSpec, BOOK_BLEEDER } from './core/practice-circuits.js';
+import { practicePanel, practiceChooser } from './views/practice.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/guide#/study/dc-circuits/formulas';
@@ -100,7 +103,14 @@ const S = {
   viewStack: [],                           // each parent board's view, restored on close
   reqMsg: null,                            // { id, ok, text } after a Req check
   drafts: {},                              // typed-but-unchecked Req guesses, by block path
+  practice: null,                          // Practice mode: { kind, spec, roles, entries, marks, work, shown, peek, hintKey, sig, prevOverlay }
+  bookDone: false,                         // the bleeder's book example (Fig. 6-28) has been dealt once
+  lettering: false,                        // "Letter a point": the next junction clicked gets the next letter (A, B, …)
 };
+
+/* While practising, anything that would give the answers away (the meter, Show values, part details,
+   tool panels, tooltips) is covered until "Let me measure". */
+const hiding = () => !!(S.practice && !S.practice.peek);
 
 /* S.circuit is always the whole circuit. cur() is the one being edited: the root, or the inside
    of the open Req block. Selections and the editing helpers below work in cur(); probes, issues
@@ -360,7 +370,7 @@ let saveTimer = 0;
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => store.set({ circuit: S.circuit, probes: S.probes, meter: S.meter, overlay: S.overlay,
-    formulas: S.formulas, guessFirst: S.guessFirst, wireColors: S.wireColors }), 250);
+    formulas: S.formulas, guessFirst: S.guessFirst, wireColors: S.wireColors, practice: S.practice, bookDone: S.bookDone }), 250);
 }
 
 function loadState(d) {
@@ -383,6 +393,9 @@ function loadState(d) {
   if (typeof d.formulas === 'boolean') S.formulas = d.formulas;
   if (typeof d.guessFirst === 'boolean') S.guessFirst = d.guessFirst;
   if (typeof d.wireColors === 'boolean') S.wireColors = d.wireColors;
+  if (typeof d.bookDone === 'boolean') S.bookDone = d.bookDone;
+  S.practice = d.practice && typeof d.practice === 'object' && d.practice.kind
+    ? { entries: {}, marks: {}, roles: {}, work: null, shown: false, peek: false, ...d.practice } : null;
   dropStaleProbes();
   return true;
 }
@@ -550,9 +563,80 @@ function clearBoard() {
   toast('Board cleared. Undo (Ctrl+Z) brings it back.');
 }
 
+/* ================================================================ practice */
+
+/** The parts and wiring, without positions: marks go stale when this changes, not when a part is dragged. */
+const wiringSig = (c) => JSON.stringify([c.components.map((x) => [x.id, x.type, x.params]), c.wires.map((w) => [w.a, w.b, !!w.cut])]);
+
+function openPracticeChooser() {
+  const dlg = $('practiceDlg');
+  dlg.innerHTML = practiceChooser({ bookDone: S.bookDone, boardEmpty: !S.circuit.components.length });
+  dlg.showModal();
+}
+
+/** kind: 'sp' | 'bleeder' | 'bridge' deal a new circuit (undo brings the old board back); 'board' uses what's there. */
+function startPractice(kind) {
+  let spec = null, built = null, roles = {};
+  if (kind !== 'board') {
+    spec = kind === 'bleeder' && !S.bookDone ? { ...BOOK_BLEEDER, book: true } : randomSpec(kind);
+    if (spec.book) S.bookDone = true;
+    ({ circuit: built, roles } = practiceCircuit(kind, spec, { registry }));
+  }
+  const prevOverlay = S.practice ? S.practice.prevOverlay : S.overlay;
+  S.demo = null;
+  closeTo(0, { quiet: true });
+  if (built) {
+    if (S.pending) cancelWire();
+    pushUndo();
+    S.circuit = built;
+    S.probes = { red: null, black: null };
+    S.sel = null;
+    S.highlight = new Set();
+  }
+  S.practice = { kind, spec, roles, entries: {}, marks: {}, work: null, shown: false, peek: false, hintKey: null,
+    sig: wiringSig(S.circuit), prevOverlay };
+  S.overlay = false;
+  S.tool = 'select';
+  afterChange();
+  if (built) fit();
+  render();
+  toast(built ? 'Fill in the table. Undo (Ctrl+Z) brings back your old board.' : 'Fill in the table for the circuit on the board.');
+}
+
+function endPractice() {
+  if (!S.practice) return;
+  S.overlay = !!S.practice.prevOverlay;
+  S.practice = null;
+  S.lettering = false;
+  save();
+  render();
+}
+
+function renderPractice() {
+  const el = $('practiceCard');
+  const P = S.practice;
+  if (!P) { el.hidden = true; el.innerHTML = ''; el.dataset.html = ''; return; }
+  // an edited circuit makes the old marks and messages wrong; the typed answers stay
+  const sig = wiringSig(S.circuit);
+  if (P.sig !== sig) { P.sig = sig; P.marks = {}; P.work = null; P.hintKey = null; }
+  const sheet = practiceSheet(S.circuit, { kind: P.kind, roles: P.roles }, { registry });
+  const html = practicePanel(sheet, { ...P, lettering: S.lettering });
+  el.hidden = false;
+  if (el.dataset.html === html) return;
+  const f = document.activeElement && el.contains(document.activeElement) && document.activeElement.dataset.pkey
+    ? { key: document.activeElement.dataset.pkey, a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd } : null;
+  el.innerHTML = html;
+  el.dataset.html = html;
+  if (f) {
+    const box = el.querySelector(`[data-pkey="${CSS.escape(f.key)}"]`);
+    if (box) { box.focus(); try { box.setSelectionRange(f.a, f.b); } catch { /* not a text box */ } }
+  }
+}
+
 /* ================================================================ teacher demo */
 
 function startDemo() {
+  if (S.practice) endPractice();      // the demo is all about the meter, which Practice covers
   closeTo(0, { quiet: true });
   pushUndo();
   S.circuit = buildDemo(registry);
@@ -657,7 +741,7 @@ function boardState(m, path, { passive = false, display = null } = {}) {
   // Current and voltage drop on each resistor and block: always inside a block, and on the main
   // board while "Show values" is on. A block whose Req isn't checked yet shows "?" (they'd give Req away).
   let values = null;
-  if ((path.length || (S.overlay && !passive)) && result && result.ok) {
+  if ((path.length || (S.overlay && !passive)) && result && result.ok && !hiding()) {
     const locked = lockedAt(path);
     values = new Map();
     for (const c of circuit.components) {
@@ -668,7 +752,7 @@ function boardState(m, path, { passive = false, display = null } = {}) {
   }
   const hl = new Set();
   for (const id of S.highlight) if (id.startsWith(P)) hl.add(id.slice(P.length).split('/')[0]);
-  const base = { circuit, result, blockInfo, values, highlight: hl, overlay: !path.length && !passive && S.overlay, wireColors: S.wireColors,
+  const base = { circuit, result, blockInfo, values, highlight: hl, overlay: !path.length && !passive && S.overlay && !hiding(), wireColors: S.wireColors,
     bubble: (c) => renderBoard(boardState(m, [...path, c.id], { passive: true })) };
   if (!active) return { ...base, sel: null, probes, ghost: null, pending: null, target: null };
   let ghost = null;
@@ -714,6 +798,7 @@ function render() {
   renderPalette();
   renderInspector(m);
   renderDemo();
+  renderPractice();
   renderMeter(m);
   renderTools(m);
   renderIssues(m);
@@ -735,6 +820,7 @@ function renderToolbar() {
   $('formulaBtn').setAttribute('aria-pressed', String(S.formulas));
   $('guessBtn').setAttribute('aria-pressed', String(S.guessFirst));
   $('wcBtn').setAttribute('aria-pressed', String(S.wireColors));
+  $('practiceBtn').setAttribute('aria-pressed', String(!!S.practice));
 }
 
 function paletteIcon(p) {
@@ -751,7 +837,8 @@ function renderPalette() {
 function renderStatus() {
   const pal = PALETTE.find((x) => x.key === S.tool && x.type);
   let text;
-  if (S.armed) text = `Tap a pin or wire for the ${S.armed} probe.`;
+  if (S.lettering) text = 'Click a junction dot to letter it (A, B, …); click a lettered one to clear it. Esc when done.';
+  else if (S.armed) text = `Tap a pin or wire for the ${S.armed} probe.`;
   else if (pal) text = `Click the board to place a ${pal.label.toLowerCase()}. R rotates. Esc cancels.`;
   else if (S.pending) text = 'Click a pin or a wire to connect. Click empty board for a corner. Esc to stop.';
   else if (S.tool === 'wire') text = 'Click a pin, a wire, or the board to start a wire.';
@@ -772,6 +859,7 @@ function field(label, param, value, opts = {}) {
 const RESULT_LOCKED = '<p class="help lockmsg">Live I and V for this part unlock once you check this block\'s Req.</p>';
 
 function liveRows(rows) {
+  if (hiding()) return '<p class="help small covered">Voltages and currents are covered while you practice.</p>';
   return `<dl class="live">${rows.map(([k, v, cls]) => `<div class="${cls || ''}"><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 }
 
@@ -929,7 +1017,9 @@ function renderInspector(m) {
   } else if (c.port) {
     body = `<p class="help">Port ${esc(c.id)} is where ${esc(S.path.at(-1))} meets the rest of the circuit. Wire the inside between A and B. Drag it to move.</p>`;
   } else if (c.type === 'junction') {
-    body = `<p class="help">A connection point. Drag it to move; wires follow.</p>${cr ? '' : ''}`;
+    body = `<p class="help">A connection point. Drag it to move; wires follow.</p>
+      <label class="field"><span>Name</span><input class="txt" data-jname value="${esc(p.name || '')}" maxlength="3" placeholder="A"
+        autocomplete="off" spellcheck="false"><small>Letter a point (A, B, …) and Practice asks for its voltage to ground.</small></label>`;
   }
   const label = c.port ? 'Port' : { resistor: 'Resistor', vsource: c.style === 'battery' ? 'Battery' : 'DC supply', isource: 'Current source',
     switch: 'Switch', ground: 'Ground', junction: 'Junction', reqblock: 'Req block' }[c.type] || (registry.get(c.type) || {}).label || c.type;
@@ -1042,6 +1132,12 @@ function attLabel(att) {
 }
 
 function renderMeter(m) {
+  if (hiding()) {
+    $('meterInner').innerHTML = `<div class="card-head"><span class="label">Multimeter</span><span class="model">${esc(profile.name)}</span></div>
+      <div class="meter-cover"><b>Covered while you practice</b><p class="help">The meter would give the answers away. Work them out, press Check,
+      then measure to see it for yourself.</p><button class="btn" data-act="practice-peek">Let me measure</button></div>`;
+    return;
+  }
   const tone = m.fuse ? m.fuse.tone : m.warnings.some((x) => x.level === 'danger') ? 'stop' : null;
   const dragging = S.probeDrag && S.probeDrag.moved;
   const chips = ['red', 'black'].map((which) => {
@@ -1234,6 +1330,7 @@ function ledInput(m) {
 }
 
 function renderTools(m) {
+  if (hiding()) { const el = $('toolsCard'); el.hidden = true; el.innerHTML = ''; el.dataset.html = ''; S.answers = new Map(); return; }
   const ctx = { guessFirst: S.guessFirst, formulas: S.formulas, guesses: S.guesses, drafts: S.gdrafts, answers: new Map() };
   const hasSource = S.circuit.components.some((c) => c.type === 'vsource' || c.type === 'isource');
   const html = [
@@ -1299,7 +1396,8 @@ function showTip(e) {
   if (hit.dataset.hit === 'comp') {
     const c = comp(hit.dataset.id), cr = r.components[hit.dataset.id];
     if (!c || !cr || c.type === 'ground') { tip.hidden = true; return; }
-    if (c.type === 'reqblock' && !isSolved(c)) html = `<b>${esc(c.id)}</b> Req = ?<br>Double-click to open it`;
+    if (hiding()) html = `<b>${esc(c.id)}</b> <span class="t-r">${esc(c.type === 'resistor' ? short(c.params.R, 'Ω') : '')}</span>`;
+    else if (c.type === 'reqblock' && !isSolved(c)) html = `<b>${esc(c.id)}</b> Req = ?<br>Double-click to open it`;
     else if (locked) html = `<b>${esc(c.id)}</b> <span class="t-r">${esc(c.type === 'resistor' ? short(c.params.R, 'Ω') : '')}</span><br>I and V unlock after the Req check`;
     else {
       const R = c.type === 'resistor' ? c.params.R : c.type === 'reqblock' ? equivalentR(c.inner).R : null;
@@ -1307,7 +1405,7 @@ function showTip(e) {
       <span class="t-v">${esc(short(Math.abs(cr.v), 'V'))}</span> drop · <span class="t-i">${esc(short(Math.abs(cr.i), 'A'))}</span>${
   cr.type === 'resistor' ? ` · ${esc(short(cr.p, 'W'))}` : ''}`;
     }
-  } else if (locked) {
+  } else if (locked || hiding()) {
     tip.hidden = true; return;
   } else if (hit.dataset.hit === 'wire') {
     const wr = r.wires[hit.dataset.id];
@@ -1365,6 +1463,14 @@ function onBoardDown(e) {
   const start = [e.clientX, e.clientY];
   const movedFar = (ev) => Math.hypot(ev.clientX - start[0], ev.clientY - start[1]) > 5;
 
+  if (S.lettering) {
+    const j = hit.hit === 'pin' && hit.junction ? comp(hit.junction) : null;
+    if (!j) { toast('Click a dot where wires meet (a junction). Esc to stop.'); return; }
+    const used = new Set(cur().components.filter((c) => c.type === 'junction' && c.params.name).map((c) => c.params.name));
+    const next = [...'ABCDEFGHJKLMNPQRSTUVWXYZ'].find((x) => !used.has(x));
+    commit(() => { if (j.params.name) delete j.params.name; else if (next) j.params.name = next; });
+    return;
+  }
   if (S.armed) {
     const t = findTarget(indexCircuit(cur()), cur(), p, { pinRadius: 22 / S.view.scale, wireRadius: 16 / S.view.scale });
     const which = S.armed;
@@ -1534,7 +1640,7 @@ function onKey(e) {
   if (e.key === 'Escape') {
     if (S.path.length && !S.pending && !S.sel && !S.armed && S.tool === 'select') { closeTo(S.path.length - 1); return; }
     if (S.pending) cancelWire();
-    S.tool = 'select'; S.ghostAt = null; S.armed = null; S.sel = null; S.highlight = new Set();
+    S.tool = 'select'; S.ghostAt = null; S.armed = null; S.sel = null; S.highlight = new Set(); S.lettering = false;
     render();
   } else if (e.key === 'r' || e.key === 'R') {
     const pal = PALETTE.find((x) => x.key === S.tool && x.type);
@@ -1746,6 +1852,42 @@ function act(name, el) {
       commit(() => { blk.check = { R: equivalentR(blk.inner).R, how: 'shown' }; });
       return;
     }
+    case 'practice-end':
+      endPractice();
+      return;
+    case 'practice-new':
+      if (S.practice) startPractice(S.practice.kind);
+      return;
+    case 'practice-check':
+    case 'practice-work':
+    case 'practice-show':
+    case 'practice-hide': {
+      const P = S.practice;
+      if (!P) return;
+      const sheet = practiceSheet(S.circuit, { kind: P.kind, roles: P.roles }, { registry });
+      if (!sheet.ok) return;
+      if (name === 'practice-check') {
+        P.marks = gradeAll(sheet, P.entries);
+        const wrong = Object.keys(P.marks).find((k) => P.marks[k].state !== 'right');
+        P.hintKey = wrong || null;
+        if (!Object.keys(P.marks).length) toast('Type some answers first.');
+      } else if (name === 'practice-work') P.work = checkWork(sheet, P.entries);
+      else P.shown = name === 'practice-show';
+      save();
+      render();
+      return;
+    }
+    case 'practice-letter':
+      S.lettering = !S.lettering;
+      if (S.lettering) { S.tool = 'select'; S.armed = null; if (S.pending) cancelWire(); }
+      render();
+      return;
+    case 'practice-peek':
+      if (S.practice) { S.practice.peek = true; save(); render(); }
+      return;
+    case 'practice-cover':
+      if (S.practice) { S.practice.peek = false; S.overlay = false; save(); render(); }
+      return;
     default:
   }
   void el;
@@ -1793,6 +1935,11 @@ function onPanelChange(e) {
   const t = e.target;
   const c = findSel();
   if (!c) return;
+  if (t.matches('[data-jname]')) {
+    const name = t.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+    commit(() => { if (name) c.params.name = name; else delete c.params.name; });
+    return;
+  }
   if (t.matches('input.num')) {
     const raw = t.value.trim();
     const key = t.dataset.param;
@@ -1893,7 +2040,7 @@ async function boot() {
     $(id).addEventListener('click', onPanelClick);
     $(id).addEventListener('change', onPanelChange);
     $(id).addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && e.target.matches('input.num')) e.target.blur();
+      if (e.key === 'Enter' && e.target.matches('input.num, [data-jname]')) e.target.blur();
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-dial], [data-jack]')) { e.preventDefault(); onPanelClick(e); }
     });
     $(id).addEventListener('input', (e) => {
@@ -1921,7 +2068,39 @@ async function boot() {
   $('meterCard').addEventListener('animationend', () => $('meterCard').classList.remove('blowing'));
   $('undoBtn').onclick = undo;
   $('redoBtn').onclick = redo;
-  $('overlayBtn').onclick = () => { S.overlay = !S.overlay; save(); render(); };
+  $('overlayBtn').onclick = () => {
+    if (hiding() && !S.overlay) { S.practice.peek = true; toast('Values on: the answers show on the board.'); }
+    S.overlay = !S.overlay; save(); render();
+  };
+  $('practiceBtn').onclick = openPracticeChooser;
+  const pc = $('practiceCard');
+  pc.addEventListener('click', onPanelClick);
+  pc.addEventListener('input', (e) => {
+    const k = e.target.dataset && e.target.dataset.pkey;
+    if (!k || !S.practice) return;
+    S.practice.entries[k] = e.target.value;
+    if (S.practice.marks[k]) { delete S.practice.marks[k]; e.target.closest('.pcell').className = 'pcell'; e.target.removeAttribute('aria-invalid'); }
+    save();
+  });
+  pc.addEventListener('focusin', (e) => {
+    const k = e.target.dataset && e.target.dataset.pkey;
+    if (!k || !S.practice || !S.practice.marks[k] || S.practice.marks[k].state === 'right' || S.practice.hintKey === k) return;
+    S.practice.hintKey = k;
+    renderPractice();
+  });
+  pc.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.matches('.pt-in')) return;
+    e.preventDefault();
+    const all = [...pc.querySelectorAll('.pt-in')];
+    const next = all[all.indexOf(e.target) + 1];
+    if (next) next.focus(); else act('practice-check');
+  });
+  $('practiceDlg').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-practice-kind]');
+    if (!b) return;
+    $('practiceDlg').close();
+    startPractice(b.dataset.practiceKind);
+  });
   $('formulaBtn').onclick = () => { S.formulas = !S.formulas; save(); render(); };
   $('guessBtn').onclick = () => { S.guessFirst = !S.guessFirst; save(); render(); };
   $('wcBtn').onclick = () => { S.wireColors = !S.wireColors; save(); render(); };

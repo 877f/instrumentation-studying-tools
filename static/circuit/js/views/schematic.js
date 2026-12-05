@@ -188,6 +188,7 @@ export function renderBoard(s) {
       } else if (c.type === 'junction') {
         const cls = ['junction', n >= 3 ? 'tee' : '', sel.kind === 'comp' && sel.id === c.id ? 'sel' : '', n === 0 ? 'lonely' : ''].join(' ');
         out.push(`<circle class="${cls}" cx="${x}" cy="${y}" r="${n >= 3 ? 4.5 : 3}"/>`);
+        if (c.params && c.params.name) out.push(`<text class="node-name" x="${x - 8}" y="${y - 9}" text-anchor="end">${esc(c.params.name)}</text>`);
       } else if (n >= 3) out.push(`<circle class="tee" cx="${x}" cy="${y}" r="4.5"/>`);
     }
   }
@@ -336,6 +337,11 @@ function leaderSVG([x0, y0, x1, y1]) {
     r1(bx - uy * 3.5)} ${r1(by + ux * 3.5)}L${r1(bx + uy * 3.5)} ${r1(by - ux * 3.5)}Z"/></g>`;
 }
 
+/** Where a lettered point's name is drawn (text anchored at its right end, up and left of the dot). */
+export function nameBox(x, y, name) {
+  return { x0: x - 8 - 10.5 * String(name).length, y0: y - 9 - 12, x1: x - 6, y1: y - 9 + 3 };
+}
+
 /** A part's hit box on the board (rotated into place). */
 export function partBox(c) {
   const [hx, hy, hw, hh] = shapeOf(c.type).hit;
@@ -357,6 +363,11 @@ export function layoutLabels(parts, circuit, ix, s = {}) {
       const g = bubbleGeom(c);
       obstacles.push({ box: { x0: g.left, y0: g.top, x1: g.left + g.W, y1: g.top + g.H }, part: c.id });
     }
+  }
+  for (const c of circuit.components) {     // a lettered point's name (tap A, B…) sits up and to the left of it
+    if (c.type !== 'junction' || !c.params || !c.params.name) continue;
+    const [x, y] = pinPos(c, 'j');
+    obstacles.push({ box: nameBox(x, y, c.params.name), part: c.id });
   }
   for (const c of circuit.components) {
     if (!c.port) continue;      // the Thevenin preview's A and B

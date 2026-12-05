@@ -30,6 +30,7 @@
       <a class="tb-link" href="/old" title="Earlier worksheets, drills and study guides. Your circuit is saved.">Old assignments</a>
     </nav>
     <div class="tb-actions">
+      <button class="tbtn tb-practice" id="practiceBtn" aria-pressed="false" title="Practice for the final: find every resistor's voltage and current">Practice</button>
       <button class="tbtn" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
       <button class="tbtn" id="redoBtn" title="Redo (Ctrl+Y)">Redo</button>
       <button class="tbtn" id="overlayBtn" aria-pressed="false" title="Show each part's current and voltage drop">Show values</button>
@@ -102,6 +103,7 @@
     </section>
 
     <aside class="side">
+      <section class="card practice-card" id="practiceCard" hidden aria-label="Practice"></section>
       <section class="card demo-card" id="demoCard" hidden aria-label="Teacher demo"></section>
       <section class="card meter-card" id="meterCard"><div id="meterInner"></div></section>
       <section class="card tools-card" id="toolsCard" hidden aria-live="polite"></section>
@@ -109,6 +111,7 @@
     </aside>
   </div>
 </div>
+<dialog class="card practice-dlg" id="practiceDlg" aria-label="Practice"></dialog>
 <div class="probe-ghost" id="probeGhost" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="/static/circuit/js/app.js"></script>

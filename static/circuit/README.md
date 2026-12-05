@@ -8,6 +8,13 @@ A DC circuit builder and multimeter safety trainer that runs entirely in the bro
 
 ## Using the bench
 
+**Practice** (top bar) is for the final: every resistance is given; find each resistor's voltage and current. Pick **Series-parallel** (five shapes, fresh values each time), **Loaded divider (bleeder)** (laid out like Floyd Fig. 6-28; the book's own numbers come first, then new ones), **Wheatstone bridge**, or **the circuit on the board**. The card lists each resistor with V and I boxes, then R_T and I_T, then the voltage to ground at each lettered point (V_A, V_B, and V_out = V_A − V_B for the bridge). **Letter a point** labels junction dots A, B, … so a circuit you drew asks for them too. The table follows the board: add a branch and it gets rows.
+
+- **Check** marks each box (right within 1.5 %, "close" within 5 %, wrong units and prefix slips called out) and gives a words-only hint for the box you click, from the reduction (in series: same current; across the same two points: same voltage).
+- **Check my work** tests your numbers against each other, not against the answers: Ohm's law on each part, the currents in and out at each point, and the drops around each loop.
+- **Show answers** puts the answer under each box. While practising, the meter, Show values, part details, tool panels and tooltips are covered; **Let me measure** uncovers them.
+- The reducer (`js/core/reduce.js`) combines from the far end like the book (Fig. 6-28: R3 ∥ RL2, + R2, ∥ RL1, + R1), then works back out to every V and I. A bridge with a load across the middle isn't series-parallel; the table still works (answers come from the solver) and says to use Thevenin. Tests: `tests/circuit/reduce.test.mjs`, `tests/circuit/practice.test.mjs`.
+
 1. Pick a part on the left, then click the board to place it. Press R to rotate before or after placing.
 2. Drag from one pin to another to wire them. Dropping a wire on another wire tees into it; clicking empty board adds a corner.
    Dropping a part onto a wire joins it: with both pins on the wire it's spliced in series (the wire between its pins goes away), with one pin it's teed in, and a pin dropped on another pin is linked to it. Only pins with no wire of their own are joined, so moving a wired part never adds connections. Circuit check flags a part that only looks connected, with a **Connect it** button (`js/core/splice.js`, tests in `tests/circuit/splice.test.mjs`).
@@ -93,6 +100,10 @@ js/core/ledcalc.js     LED series resistor: R, the next standard value, current 
 js/core/trips.js       parts that burn out or blow: find the worst, latch it, re-solve
 js/core/rc.js          RC charging: R and V from Thevenin at the capacitor, τ, the curves
 js/core/colorcode.js   resistor color code: decode and encode
+js/core/reduce.js      series-parallel reduction from the far end, then back out to every V and I
+js/core/practice.js    Practice: the table, marking, words-only hints, "Check my work" (Ohm, KCL, KVL)
+js/core/practice-circuits.js  the circuits Practice deals: series-parallel shapes, the bleeder (any number of taps), the bridge
+js/views/practice.js   the Practice card and the chooser
 js/views/tools.js      tool panels under the meter, and the "Let me guess first" answer rows
 js/components/*.js     one file per part type
 js/components/registry.js   the list of part types
