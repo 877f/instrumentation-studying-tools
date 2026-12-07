@@ -19,6 +19,14 @@ A DC circuit builder and multimeter safety trainer that runs entirely in the bro
 - **Shape** buttons change the dealt circuit: the divider gets **+ Add a tap** / **− Remove a tap** (a new tap goes just above the bleeder, with values in its range) and a **Load on A/B/…** switch per tap; the bridge asks "Add a load resistor across the middle?" before it's dealt, and its card can add or take out that load. With a load across A–B the card adds the Thevenin rows V_th (load out, V_A − V_B) and R_th (load out, supply shorted). Roles (bleeder, load) are worked out from the board, so they stay right after edits and undo. Anything else, such as an extra branch, is drawn with the normal tools; the table follows.
 - The reducer (`js/core/reduce.js`) combines from the far end like the book (Fig. 6-28: R3 ∥ RL2, + R2, ∥ RL1, + R1), then works back out to every V and I. A bridge with a load across the middle isn't series-parallel; the table still works (answers come from the solver) and says to use Thevenin. Tests: `tests/circuit/reduce.test.mjs`, `tests/circuit/practice.test.mjs`.
 
+**Calculator** (the calculator icon in the top bar, next to Practice) opens a floating calculator. It's hidden until you press the icon, and hidden again on every page load; the icon or its × closes it. Drag its header to move it; the bench remembers where.
+
+- **Number pad:** while it's open, number-pad keys type into it from anywhere on the page, with Num Lock on or off (keys are read by physical key, `event.code`, so Num Lock off still gives digits and the point). The exception is a text box with the cursor in it, such as a Practice answer box: there the number pad types into the box as usual. Number-pad Enter is =.
+- **Rest of the keyboard,** once it has focus (click it, or use the number pad): digits, `.` `+` `-` `*` `/` `^` `(` `)`, Enter or `=`, Backspace, Esc or Delete to clear, `E` for EE, `Q` for x², `R` for 1/x, `@` for √ (the last three are Windows Calculator's keys), `A` for Ans. While it has focus the bench's own shortcuts (R, W, Delete, Esc) are paused; click the board to get them back.
+- **How it works:** you type a whole expression, like a TI-30XS, and = works it out with the order of operations. Missing `)` are closed for you, `2(3)` multiplies, and an operator right after an answer carries on from it (`Ans×`). Keys: x², √, 1/x, EE (`4.7 EE 3` is 4,700; `E3` alone is 1,000), ( ), Ans, ⌫, C, and a number pad laid out like a real one.
+- **Results:** 10 significant figures with commas, E notation below 0.001 and from 10 billion up (`5.56E−4`). Errors are in words ("Can't divide by zero.") and leave your entry so you can fix it with ⌫.
+- **Choices I made:** no engineering prefixes (k, m, µ) in or out, so converting prefixes stays your job, as on a real calculator; no e^x or trig (DC circuits don't need them); nothing is saved except the panel's position. Logic: `js/core/calc.js` (tests in `tests/circuit/calc.test.mjs`); the panel and key routing: `js/views/calculator.js`.
+
 1. Pick a part on the left, then click the board to place it. Press R to rotate before or after placing.
 2. Drag from one pin to another to wire them. Dropping a wire on another wire tees into it; clicking empty board adds a corner.
    Dropping a part onto a wire joins it: with both pins on the wire it's spliced in series (the wire between its pins goes away), with one pin it's teed in, and a pin dropped on another pin is linked to it. Only pins with no wire of their own are joined, so moving a wired part never adds connections. Circuit check flags a part that only looks connected, with a **Connect it** button (`js/core/splice.js`, tests in `tests/circuit/splice.test.mjs`).
@@ -110,6 +118,8 @@ js/core/guided.js      Practice step by step: the steps in the book's order (red
 js/core/practice-circuits.js  the circuits Practice deals: series-parallel shapes, the bleeder (any number of taps), the bridge
 js/views/practice.js   the Practice card and the chooser
 js/views/tools.js      tool panels under the meter, and the "Let me guess first" answer rows
+js/core/calc.js        the calculator: what each key does, evaluating the expression, showing the result
+js/views/calculator.js the calculator panel, and routing number-pad keys to it
 js/components/*.js     one file per part type
 js/components/registry.js   the list of part types
 js/meter/meter-model.js     puts the meter into the circuit as real parts and reads it

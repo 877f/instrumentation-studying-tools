@@ -31,6 +31,7 @@
     </nav>
     <div class="tb-actions">
       <button class="tbtn tb-practice" id="practiceBtn" aria-pressed="false" title="Practice for the final: find every resistor's voltage and current">Practice</button>
+      <button class="tbtn tb-icon" id="calcBtn" aria-pressed="false" aria-controls="calc" aria-label="Calculator" title="Calculator. The number pad types into it while it's open."><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y=".8" width="11.6" height="14.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4.5" y="3" width="7" height="3" rx=".6" fill="currentColor"/><g fill="currentColor"><circle cx="5.3" cy="9" r="1"/><circle cx="8" cy="9" r="1"/><circle cx="10.7" cy="9" r="1"/><circle cx="5.3" cy="12.2" r="1"/><circle cx="8" cy="12.2" r="1"/><circle cx="10.7" cy="12.2" r="1"/></g></svg></button>
       <button class="tbtn" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
       <button class="tbtn" id="redoBtn" title="Redo (Ctrl+Y)">Redo</button>
       <button class="tbtn" id="overlayBtn" aria-pressed="false" title="Show each part's current and voltage drop">Show values</button>
@@ -114,6 +115,7 @@
 <dialog class="card practice-dlg" id="practiceDlg" aria-label="Practice"></dialog>
 <div class="probe-ghost" id="probeGhost" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
+<section class="card calc" id="calc" hidden tabindex="-1" aria-label="Calculator"></section>
 <script type="module" src="/static/circuit/js/app.js"></script>
 </body>
 </html>

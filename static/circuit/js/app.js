@@ -30,6 +30,7 @@ import { practiceSheet, gradeAll, checkWork, gradeCell, categoryOf, stepCategory
 import { guidedSteps } from './core/guided.js';
 import { practiceCircuit, randomSpec, BOOK_BLEEDER, addTap, removeTap, toggleLoad } from './core/practice-circuits.js';
 import { practicePanel, practiceChooser, bridgeLoadQuestion, fmtTime } from './views/practice.js';
+import { initCalculator } from './views/calculator.js';
 
 const STORE_KEY = 'circuit-bench:v1';
 const FORMULA_PAGE = '/guide#/study/dc-circuits/formulas';
@@ -2188,6 +2189,7 @@ function toast(text) {
 /* ================================================================ boot */
 
 async function boot() {
+  initCalculator({ panel: $('calc'), toggle: $('calcBtn'), anchor: $('boardWrap') });
   try {
     profile = await (await fetch('/static/circuit/meters/fluke-87v.json')).json();
   } catch {

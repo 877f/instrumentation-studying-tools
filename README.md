@@ -162,6 +162,8 @@ A DC circuit builder and multimeter trainer, and the site's front page (`/`, als
 
 **Practice** (top bar) is final-exam practice: a series-parallel circuit, a loaded divider with a bleeder (Floyd Fig. 6-28 first), a Wheatstone bridge, or the circuit on the board, with a table of every resistor's voltage and current to fill in (Check, Check my work, Show answers), a **Step by step** mode in the book's order, a timed **Mock final** with worked solutions, and a **Weak spots** list. The meter and values are covered while you work. Details in [`static/circuit/README.md`](static/circuit/README.md).
 
+**Calculator** (the calculator icon in the top bar) opens a floating calculator, hidden until you press it. While it's open, number-pad keys type into it (Num Lock on or off), unless you're typing in an answer box. Type a whole expression, such as `12 ÷ (100 + 220)`, and press Enter. Details and keyboard keys in [`static/circuit/README.md`](static/circuit/README.md).
+
 **Show formulas** (top bar) puts the formula behind the meter's reading under the meter, with the circuit's own numbers, and links to that formula on the DC Circuits formula page. It's off until you press it, and the bench remembers the setting.
 
 **Potentiometers** (the Pot tool) have three pins: ends a and b and the wiper. Drag the wiper arrow on the board, or use the slider in its settings. A Potentiometer panel says whether it's wired as a voltage divider (shows the wiper voltage) or as a rheostat (shows the resistance in use and the current). Examples → Pot as a voltage divider / Pot as a rheostat.
