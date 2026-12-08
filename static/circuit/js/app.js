@@ -26,6 +26,7 @@ import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, led
   colorCodePanel, colorCodeClosed, gradeAnswer } from './views/tools.js';
 import { encode as ccEncode } from './core/colorcode.js';
 import { touches, joinPart } from './core/splice.js';
+import { copyPart, pastePart } from './core/clipboard.js';
 import { practiceSheet, gradeAll, checkWork, gradeCell, categoryOf, stepCategory, tallyWeak, topWeak, kindOfCategory } from './core/practice.js';
 import { guidedSteps } from './core/guided.js';
 import { practiceCircuit, randomSpec, BOOK_BLEEDER, addTap, removeTap, toggleLoad } from './core/practice-circuits.js';
@@ -72,6 +73,8 @@ const S = {
   tool: 'select',                          // 'select' | 'wire' | palette key of a part
   ghostRot: 0,
   ghostAt: null,
+  clip: null,                              // the part copied with Ctrl+C or Ctrl+X (see core/clipboard.js)
+  hover: null,                             // the pointer over the board ({ clientX, clientY }), so a paste starts under it
   overlay: false,
   formulas: false,                         // "Show formulas": the formula behind each meter reading
   guessFirst: false,                       // "Let me guess first": tool panels hide answers until checked
@@ -213,6 +216,40 @@ function placePart(key, at) {
     // dropped onto a wire (or a pin): join it, instead of leaving it lying on top unconnected
     joined = joinPart(c, id);
     newId = id;
+  });
+  joinToast(newId, joined);
+}
+
+/** Ctrl+C / Ctrl+X (and the inspector's Copy): copy the selected part. Cut also deletes it, as one undo step. */
+function copySel(cut = false) {
+  if (!S.sel) return;
+  if (S.sel.kind === 'wire') { toast("Copy works on parts. Wires aren't copied: paste a part, then wire it."); return; }
+  const clip = copyPart(cur(), S.sel.id);
+  if (clip.error === 'port') { toast(`Ports A and B are ${S.path.at(-1)}'s two ends. They can't be copied.`); return; }
+  if (clip.error === 'junction') { toast('A junction is only a connection point. Select a part to copy it.'); return; }
+  if (clip.error) return;
+  S.clip = clip;
+  if (cut) act('delete');
+  toast(`${pretty(clip.id)} ${cut ? 'cut' : 'copied'}. Press Ctrl+V (or the Paste tool), then click the board to place it.`);
+  render();
+}
+
+/** Ctrl+V (and the Paste tool): the copy follows the pointer until a click places it. */
+function startPaste() {
+  if (!S.clip) { toast('Nothing copied yet. Select a part and press Ctrl+C.'); return; }
+  if (S.path.length && !TWO_PIN.has(S.clip.type)) { toast('Only resistors and Req blocks go inside a Req block.'); return; }
+  if (S.pending) cancelWire();
+  Object.assign(S, { tool: 'paste', ghostRot: (S.clip.layout && S.clip.layout.rot) || 0, armed: null, sel: null, lettering: false });
+  S.ghostAt = S.hover ? toWorld(S.hover) : null;
+  render();
+}
+
+function pasteAt(at) {
+  let joined = null, newId = null;
+  commit((c) => {
+    newId = pastePart(S.circuit, c, S.clip, { x: snap(at[0]), y: snap(at[1]), rot: S.ghostRot });
+    S.sel = { kind: 'comp', id: newId };
+    joined = joinPart(c, newId);       // dropped onto a wire: join it, like any new part
   });
   joinToast(newId, joined);
 }
@@ -891,6 +928,9 @@ function boardState(m, path, { passive = false, display = null } = {}) {
     ghost = { id: '', type: pal.type, params: { ...registry.get(pal.type).defaults, ...(pal.params || {}) }, style: pal.style,
       layout: { x: snap(S.ghostAt[0]), y: snap(S.ghostAt[1]), rot: S.ghostRot } };
   }
+  if (S.tool === 'paste' && S.clip && S.ghostAt) {
+    ghost = { ...S.clip, id: '', layout: { x: snap(S.ghostAt[0]), y: snap(S.ghostAt[1]), rot: S.ghostRot } };
+  }
   let pending = null;
   if (S.pending) {
     const from = ix.termPos(S.pending.from);
@@ -961,7 +1001,9 @@ function paletteIcon(p) {
 }
 function renderPalette() {
   $('palette').innerHTML = PALETTE.filter((p) => !S.path.length || IN_BLOCK.has(p.key)).map((p) => `<button class="tool ${S.tool === p.key ? 'on' : ''}" data-tool="${p.key}"
-    aria-pressed="${S.tool === p.key}" title="${esc(p.hint || `Place a ${p.label.toLowerCase()}`)}">${paletteIcon(p)}<span>${esc(p.label)}</span></button>`).join('');
+    aria-pressed="${S.tool === p.key}" title="${esc(p.hint || `Place a ${p.label.toLowerCase()}`)}">${paletteIcon(p)}<span>${esc(p.label)}</span></button>`).join('')
+    + (S.clip && (!S.path.length || TWO_PIN.has(S.clip.type)) ? `<button class="tool paste ${S.tool === 'paste' ? 'on' : ''}" data-tool="paste"
+    aria-pressed="${S.tool === 'paste'}" title="${esc(`Place a copy of ${pretty(S.clip.id)} (Ctrl+V)`)}">${paletteIcon({ type: S.clip.type, params: S.clip.params, style: S.clip.style })}<span>Paste</span></button>` : '');
 }
 
 function renderStatus() {
@@ -970,9 +1012,10 @@ function renderStatus() {
   if (S.lettering) text = 'Click a junction dot to letter it (A, B, …); click a lettered one to clear it. Esc when done.';
   else if (S.armed) text = `Tap a pin or wire for the ${S.armed} probe.`;
   else if (pal) text = `Click the board to place a ${pal.label.toLowerCase()}. R rotates. Esc cancels.`;
+  else if (S.tool === 'paste') text = `Click the board to place the copy of ${pretty(S.clip.id)}. R rotates. Esc cancels.`;
   else if (S.pending) text = 'Click a pin or a wire to connect. Click empty board for a corner. Esc to stop.';
   else if (S.tool === 'wire') text = 'Click a pin, a wire, or the board to start a wire.';
-  else if (S.sel) text = 'Drag to move. R rotates, Delete removes. Drag from a pin to wire it.';
+  else if (S.sel) text = 'Drag to move. R rotates, Delete removes, Ctrl+C copies. Drag from a pin to wire it.';
   else if (S.path.length) text = `Build ${S.path.at(-1)} between A and B. Drag from a pin to wire it. Esc closes the window.`;
   else text = 'Click a part to set its value. Drag from any pin to draw a wire. Drag the board to pan; scroll to zoom.';
   $('status').textContent = text;
@@ -1155,7 +1198,8 @@ function renderInspector(m) {
     switch: 'Switch', ground: 'Ground', junction: 'Junction', reqblock: 'Req block' }[c.type] || (registry.get(c.type) || {}).label || c.type;
   el.innerHTML = `<div class="card-head"><span class="label">Selected</span>${close}<h2>${esc(c.id)} · ${esc(label)}</h2></div>
     ${body}
-    ${c.port ? '' : `<div class="row-btns">${c.type === 'junction' ? '' : '<button class="btn" data-act="rotate">Rotate (R)</button>'}
+    ${c.port ? '' : `<div class="row-btns">${c.type === 'junction' ? '' : `<button class="btn" data-act="rotate">Rotate (R)</button>
+      <button class="btn" data-act="copy" title="Copy this part, then press Ctrl+V or the Paste tool">Copy (Ctrl+C)</button>`}
       <button class="link danger" data-act="delete">Delete</button></div>`}`;
 }
 
@@ -1611,6 +1655,7 @@ function onBoardDown(e) {
   }
   const pal = PALETTE.find((x) => x.key === S.tool && x.type);
   if (pal) { placePart(pal.key, p); S.tool = 'select'; S.ghostAt = null; render(); return; }
+  if (S.tool === 'paste' && S.clip) { pasteAt(p); S.tool = 'select'; S.ghostAt = null; render(); return; }
 
   if (hit.hit === 'probe') { startProbeDrag(hit.probe, e); return; }
   if (hit.hit === 'wiper') {
@@ -1751,9 +1796,10 @@ function startProbeDrag(which, e) {
 }
 
 function onBoardMove(e) {
+  S.hover = { clientX: e.clientX, clientY: e.clientY };
   if (S.probeDrag) return;
   const pal = PALETTE.find((x) => x.key === S.tool && x.type);
-  if (pal) { S.ghostAt = toWorld(e); render(); return; }
+  if (pal || S.tool === 'paste') { S.ghostAt = toWorld(e); render(); return; }
   if (S.pending && e.buttons === 0) { S.pending.to = toWorld(e); render(); return; }
   if (e.pointerType === 'mouse' && e.buttons === 0) showTip(e);
 }
@@ -1766,6 +1812,12 @@ function onKey(e) {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  if (mod && !e.shiftKey && !e.altKey && !e.target.closest('#calc')) {
+    const k = e.key.toLowerCase();
+    const textPicked = String(window.getSelection() || '').trim() !== '';    // copying page text stays the browser's
+    if ((k === 'c' || k === 'x') && S.sel && !textPicked) { e.preventDefault(); copySel(k === 'x'); return; }
+    if (k === 'v') { e.preventDefault(); startPaste(); return; }
+  }
   if (mod) return;
   if (e.key === 'Escape') {
     if (S.path.length && !S.pending && !S.sel && !S.armed && S.tool === 'select') { closeTo(S.path.length - 1); return; }
@@ -1774,13 +1826,14 @@ function onKey(e) {
     render();
   } else if (e.key === 'r' || e.key === 'R') {
     const pal = PALETTE.find((x) => x.key === S.tool && x.type);
-    if (pal) { S.ghostRot = (S.ghostRot + 1) % 4; render(); } else act('rotate');
+    if (pal || S.tool === 'paste') { S.ghostRot = (S.ghostRot + 1) % 4; render(); } else act('rotate');
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
     if (S.sel) { e.preventDefault(); act('delete'); }
   } else if (e.key === 'w' || e.key === 'W') { setTool('wire'); }
 }
 
 function setTool(key) {
+  if (key === 'paste' && S.tool !== 'paste') { startPaste(); return; }
   if (S.pending) cancelWire();
   S.tool = S.tool === key && key !== 'select' ? 'select' : key;
   S.ghostAt = null;
@@ -1811,6 +1864,9 @@ function act(name, el) {
     }
     case 'flip':
       if (S.sel && S.sel.kind === 'wire') commit(() => { item.layout = { ...(item.layout || {}), bend: (item.layout && item.layout.bend) === 'vh' ? 'hv' : 'vh' }; });
+      return;
+    case 'copy':
+      copySel();
       return;
     case 'delete':
       if (!item) return;
@@ -2224,7 +2280,7 @@ async function boot() {
   for (const board of [$('board'), $('subBoard')]) {
     board.addEventListener('pointerdown', onBoardDown);
     board.addEventListener('pointermove', onBoardMove);
-    board.addEventListener('pointerleave', () => { $('tip').hidden = true; if (S.ghostAt) { S.ghostAt = null; render(); } });
+    board.addEventListener('pointerleave', () => { $('tip').hidden = true; S.hover = null; if (S.ghostAt) { S.ghostAt = null; render(); } });
     board.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
     new ResizeObserver(() => setViewBox()).observe(board);
   }
