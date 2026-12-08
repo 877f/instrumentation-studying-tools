@@ -14,6 +14,13 @@ import { findBridge } from './bridge.js';
 import { registry as defaultRegistry } from '../components/registry.js';
 
 const f = (v, u) => formatEng(v, u);
+/* A number that's added or subtracted in the working, with enough figures that the 3-figure result checks out on a
+   calculator: 4.950 V − 5.455 V = −505 mV, not 4.95 V − 5.46 V. (Two close voltages lose figures when subtracted.) */
+const keep = (x, result, u) => {
+  if (!x || !result) return f(x, u);
+  const sig = 3 + Math.floor(Math.log10(Math.abs(x))) - Math.floor(Math.log10(Math.abs(result)));
+  return formatEng(x, u, Math.min(6, Math.max(3, sig)));
+};
 const lab = (e) => (e.kind === 'leaf' ? e.id : e.alias === 'R_T' ? 'R_T' : `R_${e.alias.slice(1)}`);
 const leavesOf = (e) => (e.kind === 'leaf' ? [e.id] : e.kids.flatMap(leavesOf));
 const ctext = (e) => e.kids.map(lab).join(e.kind === 'series' ? ' + ' : ' ∥ ');
@@ -126,7 +133,7 @@ export function guidedSteps(circuit, sheet, kind, opts = {}) {
     if (filledNodes.has(name)) continue;
     const path = pathToGround(topo, row.node);
     const terms = path.map(([id, sign]) => `${sign < 0 ? '− ' : ''}V_${id}`).join(' + ').replace(/\+ −/g, '−');
-    const nums = path.map(([id, sign]) => `${sign < 0 ? '− ' : ''}${f(sheet.answers.get(`${id}:V`).value, 'V')}`).join(' + ').replace(/\+ −/g, '−');
+    const nums = path.map(([id, sign]) => `${sign < 0 ? '− ' : ''}${keep(sheet.answers.get(`${id}:V`).value, row.value, 'V')}`).join(' + ').replace(/\+ −/g, '−');
     steps.push({ id: `node:${name}`, unit: 'V', value: row.value, ids: path.map(([id]) => id), fill: { [row.key]: row.value },
       ask: `What's the voltage at ${name}, measured to ground? V_${name} = ?`,
       hint: `Add up the drops on the way from ${name} down to ground.`,
@@ -137,7 +144,7 @@ export function guidedSteps(circuit, sheet, kind, opts = {}) {
     const A = sheet.answers.get('V:A').value, B = sheet.answers.get('V:B').value;
     steps.push({ id: 'Vout', unit: 'V', value: out.value, ids: [], fill: { Vout: out.value }, signed: true,
       ask: 'The bridge output: V_out = V_A − V_B = ?', hint: 'A minus B. It can come out negative.',
-      show: `V_out = V_A − V_B = ${f(A, 'V')} − ${f(B, 'V')} = ${f(out.value, 'V')}` });
+      show: `V_out = V_A − V_B = ${keep(A, out.value, 'V')} − ${keep(B, out.value, 'V')} = ${f(out.value, 'V')}` });
   }
   return { ok: true, steps, how: 'reduce' };
 }
@@ -185,7 +192,7 @@ function theveninSteps(circuit, sheet, opts) {
     st('B0', 'V', VB0, [a3, a4], `Still with ${L} out, the right side: what's the voltage at B?`,
       'Same as the left side, with the right-hand resistors.', `V_B = V_S × ${a4} ÷ (${a3} + ${a4}) = ${f(V, 'V')} × ${f(R4, 'Ω')} ÷ (${f(R3, 'Ω')} + ${f(R4, 'Ω')}) = ${f(VB0, 'V')}`),
     st('Vth', 'V', Vth, [], 'The Thevenin voltage is what the load would see: V_th = V_A − V_B = ?',
-      'A minus B, with the load out. It can be negative.', `V_th = ${f(VA0, 'V')} − ${f(VB0, 'V')} = ${f(Vth, 'V')}`, { Vth }, true),
+      'A minus B, with the load out. It can be negative.', `V_th = ${keep(VA0, Vth, 'V')} − ${keep(VB0, Vth, 'V')} = ${f(Vth, 'V')}`, { Vth }, true),
     st('P12', 'Ω', P12, [a1, a2], `Now short the supply. Looking in from A, ${a1} and ${a2} are in parallel. ${a1} ∥ ${a2} = ?`,
       'Multiply them, then divide by their sum.', `${a1} ∥ ${a2} = ${f(R1, 'Ω')} × ${f(R2, 'Ω')} ÷ (${f(R1, 'Ω')} + ${f(R2, 'Ω')}) = ${f(P12, 'Ω')}`),
     st('P34', 'Ω', P34, [a3, a4], `From B, ${a3} and ${a4} are in parallel too. ${a3} ∥ ${a4} = ?`,
@@ -207,7 +214,7 @@ function theveninSteps(circuit, sheet, opts) {
   // the four arms: voltage from the points, then current
   for (const [id, Rv, v, from] of [[a1, R1, V - VA, `the supply minus V_A`], [a2, R2, VA, 'V_A'], [a3, R3, V - VB, 'the supply minus V_B'], [a4, R4, VB, 'V_B']]) {
     steps.push(st(`V:${id}`, 'V', Math.abs(v), [id], `What's the voltage across ${id}?`, `It's ${from}.`,
-      `V_${id} = ${from === 'V_A' || from === 'V_B' ? from : `${f(V, 'V')} − ${f(V - v, 'V')}`} = ${f(Math.abs(v), 'V')}`, { [`${id}:V`]: Math.abs(v) }));
+      `V_${id} = ${from === 'V_A' || from === 'V_B' ? from : `${f(V, 'V')} − ${keep(V - v, v, 'V')}`} = ${f(Math.abs(v), 'V')}`, { [`${id}:V`]: Math.abs(v) }));
     steps.push(st(`I:${id}`, 'A', Math.abs(v) / Rv, [id], `And the current through ${id}?`, 'Voltage divided by resistance.',
       `I_${id} = ${f(Math.abs(v), 'V')} ÷ ${f(Rv, 'Ω')} = ${f(Math.abs(v) / Rv, 'A')}`, { [`${id}:I`]: Math.abs(v) / Rv }));
   }

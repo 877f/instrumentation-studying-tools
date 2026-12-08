@@ -97,6 +97,39 @@ test('check my work: right numbers agree; a slip shows up as Ohm, KCL or KVL wit
   }
 });
 
+test('check my work never flags right answers rounded to 3 figures, as shown or as worked on paper', () => {
+  // 15 V − 13.5 V (R1) is 1.50 V, but R2 is 1.47 V: both right to 3 figures, so the loop has to allow for it
+  const ladder = practiceSheet(seriesParallelCircuit({ shape: 'ladder', V: 15, R: [3900, 470, 3900, 470] }).circuit, { kind: 'sp' });
+  assert.equal(checkWork(ladder, entries(ladder, (k, v) => formatEng(v, ladder.answers.get(k).unit))).at(-1).level, 'ok');
+  // a slip in a small drop is still caught: R2 at 1.30 V and 2.77 mA (Ohm's law agrees, the loop doesn't)
+  const slip = checkWork(ladder, { 'R1:V': '13.5', 'R2:V': '1.30', 'R2:I': '2.77m' });
+  assert.ok(slip.some((m) => m.level === 'bad' && /loop through/.test(m.text)), JSON.stringify(slip));
+
+  let seed = 29;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const r3 = (x) => Number(x.toPrecision(3));
+  for (const kind of ['sp', 'bleeder', 'bridge']) {
+    for (let n = 0; n < 60; n++) {
+      const spec = randomSpec(kind, rnd, { taps: 1 + (n % 3), load: n % 2 === 1 });
+      const sh = practiceSheet(practiceCircuit(kind, spec).circuit, { kind });
+      const shown = checkWork(sh, entries(sh, (k, v) => formatEng(v, sh.answers.get(k).unit)));
+      assert.equal(shown.at(-1).level, 'ok', `${kind} ${JSON.stringify(spec)}: ${shown[0].text}`);
+      if (!sh.reduce.ok) continue;
+      // the book's way with 3 figures at every step: R_T, I_T, then back out through the reduction
+      const Rr = (e) => (e.kind === 'leaf' ? e.R : r3(e.kind === 'series' ? e.kids.reduce((s, k) => s + Rr(k), 0) : 1 / e.kids.reduce((s, k) => s + 1 / Rr(k), 0)));
+      const paper = { RT: Rr(sh.reduce.root) };
+      paper.IT = r3(sh.reduce.source.V / paper.RT);
+      const walk = (e, V, I) => {
+        if (e.kind === 'leaf') { paper[`${e.id}:V`] = V; paper[`${e.id}:I`] = I; return; }
+        for (const k of e.kids) (e.kind === 'series' ? walk(k, r3(I * Rr(k)), I) : walk(k, V, r3(V / Rr(k))));
+      };
+      walk(sh.reduce.root, sh.reduce.source.V, paper.IT);
+      const worked = checkWork(sh, Object.fromEntries(Object.entries(paper).map(([k, v]) => [k, String(v)])));
+      assert.equal(worked.at(-1).level, 'ok', `${kind} ${JSON.stringify(spec)} on paper: ${worked[0].text}`);
+    }
+  }
+});
+
 test('the bridge: V_A, V_B and V_out with its sign', () => {
   const { circuit } = bridgeCircuit({ V: 10, arms: [1000, 1000, 1000, 1200] });
   const sh = practiceSheet(circuit, { kind: 'bridge' });

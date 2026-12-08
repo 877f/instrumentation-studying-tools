@@ -58,6 +58,28 @@ test('a bridge with no load reduces; with a load it goes by Thevenin', () => {
   near(loaded.steps.find((s) => s.id === 'IL').value, Math.abs(Vth) / (Rth + 4700));
 });
 
+test('a bridge’s subtractions check out on a calculator: close voltages keep enough figures', () => {
+  // V_A 2.647 V, V_B 2.711 V: shown as 2.65 − 2.71 they'd give −60 mV, not the −63.8 mV answer
+  const plain = check(bridgeCircuit({ V: 15, arms: [5600, 1200, 6800, 1500] }).circuit, 'bridge');
+  assert.match(plain.steps.find((s) => s.id === 'Vout').show, /^V_out = V_A − V_B = 2\.6471 V − 2\.7108 V = -63\.8 mV$/);
+  const loaded = check(bridgeCircuit({ V: 24, arms: [3300, 3900, 5600, 4700], load: 8200 }).circuit, 'bridge');
+  assert.match(loaded.steps.find((s) => s.id === 'Vth').show, /^V_th = 13\.00 V − 10\.95 V = 2\.05 V$/);
+  // every "a − b = c" line in the bridge's working: the numbers shown give the answer shown, to its last figure
+  let seed = 17;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const val = (t) => { const [, n, p] = /^(-?[\d.]+) ([kmµ]?)/.exec(t.replace('−', '-')); return Number(n) * ({ k: 1e3, m: 1e-3, 'µ': 1e-6 }[p] || 1); };
+  for (let n = 0; n < 60; n++) {
+    const spec = randomSpec('bridge', rnd, { load: n % 2 === 1 });
+    for (const s of check(practiceCircuit('bridge', spec).circuit, 'bridge').steps) {
+      const m = /= ([-\d.]+ [kmµ]?V) − ([-\d.]+ [kmµ]?V) = ([-\d.]+ [kmµ]?V)$/.exec(s.show);
+      if (!m) continue;
+      const [a, b, c] = m.slice(1).map(val);
+      const unit = 10 ** (Math.floor(Math.log10(Math.abs(c))) - 2);
+      assert.ok(Math.abs(a - b - c) <= 1.01 * unit, `${JSON.stringify(spec)} ${s.id}: ${s.show}`);
+    }
+  }
+});
+
 test('every dealt circuit can be done step by step and reaches every box', () => {
   let seed = 3;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

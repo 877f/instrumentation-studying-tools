@@ -199,6 +199,7 @@ export function hintFor(key, sheet) {
 /* ---------------------------------------------------------- check my work */
 
 const TOL = 0.02;
+const ROUNDING = 0.01;        // around a loop: twice the worst 3-figure rounding (0.5 %) of the values typed
 
 /** Where a node is, in words: "A", or "where R1, R2 and RL1 meet". */
 function placeName(topo, n) {
@@ -279,20 +280,20 @@ export function checkWork(sheet, entries) {
     return r;
   };
   const adj = new Map();
-  const link = (a, b, who) => {
-    for (const [x, y] of [[a, b], [b, a]]) { if (!adj.has(x)) adj.set(x, []); adj.get(x).push([y, who]); }
+  const link = (a, b, who, d) => {
+    for (const [x, y] of [[a, b], [b, a]]) { if (!adj.has(x)) adj.set(x, []); adj.get(x).push([y, who, d]); }
   };
-  const pathBetween = (a, b) => {          // the parts on the path a → b through edges already accepted
+  const pathBetween = (a, b) => {          // the edges [who, d] on the path a → b through edges already accepted
     const prev = new Map([[a, null]]);
     const q = [a];
     while (q.length) {
       const x = q.shift();
       if (x === b) break;
-      for (const [y, who] of adj.get(x) || []) if (!prev.has(y)) { prev.set(y, [x, who]); q.push(y); }
+      for (const [y, who, d] of adj.get(x) || []) if (!prev.has(y)) { prev.set(y, [x, who, d]); q.push(y); }
     }
-    const ids = [];
-    for (let x = b; prev.get(x); x = prev.get(x)[0]) ids.push(prev.get(x)[1]);
-    return ids;
+    const out = [];
+    for (let x = b; prev.get(x); x = prev.get(x)[0]) out.push([prev.get(x)[1], prev.get(x)[2]]);
+    return out;
   };
   // edge: potential(hi) − potential(lo) = d
   let kvlChecked = 0;
@@ -301,14 +302,18 @@ export function checkWork(sheet, entries) {
     if (rh !== rl) {
       parent.set(rh, rl);
       off.set(rh, d + off.get(lo) - off.get(hi));
-      link(hi, lo, who);
+      link(hi, lo, who, d);
       return;
     }
     kvlChecked++;
     const have = off.get(hi) - off.get(lo);
+    const path = pathBetween(hi, lo);
+    // Rounding: a value typed to 3 figures is within 0.5 % of the truth, so the typed values around a loop can
+    // disagree by up to 0.5 % of their sum (13.5 V + 1.47 V against a 15 V supply). The supply's own V is exact.
+    const typed = [[who, d], ...path].filter(([w]) => !(topo.source && w === topo.source.id)).reduce((s, [, x]) => s + Math.abs(x), 0);
     const scale = Math.max(Math.abs(d), Math.abs(have), topo.source ? topo.source.V * 0.05 : 0, 1e-9);
-    if (Math.abs(have - d) > TOL * scale) {
-      const loop = [...new Set([who, ...pathBetween(hi, lo)])];
+    if (Math.abs(have - d) > Math.max(TOL * scale, ROUNDING * typed)) {
+      const loop = [...new Set([who, ...path.map(([w]) => w)])];
       const parts = loop.filter((x) => !String(x).startsWith('point'));
       out.push({ level: 'bad', ids: parts,
         text: loop.length === 2 && !loop.some((x) => topo.source && x === topo.source.id)
