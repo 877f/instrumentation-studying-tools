@@ -295,11 +295,13 @@ function valuedLines(c, val, vals, oneLine) {
   return [line('plabel', lx, y - 15, 'start', head), line('pvals', lx, y + 5, 'start', I), line('pvals', lx, y + 23, 'start', V)];
 }
 
-/** What a part shows as its value (Req blocks and the Thevenin preview have their own). */
+/** What a part shows as its value (Req blocks and the Thevenin preview have their own). c.unknown is a
+    display-only flag (Chapter 6 Final Prep): the value is what the student has to find, so it shows "?". */
 function valueOf(c, info) {
   return c.type === 'reqblock' ? blockLabel(info)
     : c.thShort ? { text: 'shorted', cls: '' } : c.thGhost && c.type !== 'resistor' ? { text: 'open', cls: '' }
-      : { text: valueLabel(c), cls: c.type === 'resistor' ? 'r' : '' };
+      : c.unknown ? { text: '?', cls: 'q' }
+        : { text: valueLabel(c), cls: c.type === 'resistor' ? 'r' : '' };
 }
 
 /** With "Show values" on: the current through the other two-pin parts (supplies, switches, LEDs).

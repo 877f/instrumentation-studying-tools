@@ -1,0 +1,32 @@
+/* The topic list for Chapter 6 Final Prep. Toggle a topic with `on`: an "off" topic stays in the topic picker
+   (marked off by default) but is left out of "All mixed" and isn't ticked for a mock final unless you tick it.
+   `weight` is how often the mock final picks it. 6-7 (maximum power transfer) is left out on purpose. */
+
+import * as superposition from './gen/superposition.js';
+import * as thevenin from './gen/thevenin.js';
+import { verify } from './verify.js';
+import { newSeed } from './num.js';
+
+export const TOPICS = [
+  { id: '6-6', title: 'Thevenin’s theorem', blurb: 'V_TH, R_TH, then the load. Includes an unbalanced bridge.', on: true, weight: 2, gen: thevenin },
+  { id: '6-8', title: 'Superposition', blurb: 'Two sources: each resistor’s current, direction and voltage.', on: true, weight: 2, gen: superposition },
+];
+
+export const topicById = (id) => TOPICS.find((t) => t.id === id);
+export const topicTitle = (id) => `${id} ${topicById(id)?.title ?? ''}`.trim();
+
+/**
+ * A problem for a topic, checked against the solver before it's used. A problem the solver disagrees with is
+ * never shown (the tests make sure this doesn't happen; this is the safety net).
+ */
+export function makeProblem(topicId, seed = newSeed()) {
+  const topic = topicById(topicId);
+  if (!topic) throw new Error(`No topic ${topicId}`);
+  for (let k = 0; k < 25; k++) {
+    const p = topic.gen.make((seed + k) >>> 0);
+    const bad = verify(p);
+    if (!bad.length) return p;
+    if (typeof console !== 'undefined') console.error(`Chapter 6: ${topicId} seed ${seed + k} failed its check`, bad);
+  }
+  throw new Error(`Couldn’t make a checked ${topicId} problem.`);
+}
