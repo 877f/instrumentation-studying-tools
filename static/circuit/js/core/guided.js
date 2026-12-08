@@ -146,10 +146,20 @@ export function guidedSteps(circuit, sheet, kind, opts = {}) {
       ask: 'The bridge output: V_out = V_A − V_B = ?', hint: 'A minus B. It can come out negative.',
       show: `V_out = V_A − V_B = ${keep(A, out.value, 'V')} − ${keep(B, out.value, 'V')} = ${f(out.value, 'V')}` });
   }
-  return { ok: true, steps, how: 'reduce' };
+  return { ok: true, steps: withSlack(steps, sheet), how: 'reduce' };
 }
 
 const list = (xs) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
+/** A step answers the same as a table box: it gets that box's rounding allowance (a bridge's V_out, V_th, …). */
+function withSlack(steps, sheet) {
+  for (const s of steps) {
+    const row = Object.keys(s.fill).map((k) => sheet.answers.get(k))
+      .find((r) => r && r.slack && Math.abs(Math.abs(r.value) - Math.abs(s.value)) <= 1e-9 * Math.abs(s.value));
+    if (row) s.slack = row.slack;
+  }
+  return steps;
+}
 
 /** The parts from node n down to ground, each with +1 (drop going down) or −1. */
 function pathToGround(topo, n) {
@@ -223,5 +233,5 @@ function theveninSteps(circuit, sheet, opts) {
     `I_T = I_${a1} + I_${a3} = ${f((V - VA) / R1, 'A')} + ${f((V - VB) / R3, 'A')} = ${f(IT, 'A')}`, { IT }));
   steps.push(st('RT', 'Ω', V / IT, [], 'And the total resistance the supply sees? R_T = ?', 'The supply voltage divided by the total current.',
     `R_T = V_S ÷ I_T = ${f(V, 'V')} ÷ ${f(IT, 'A')} = ${f(V / IT, 'Ω')}`, { RT: V / IT }));
-  return { ok: true, steps, how: 'thevenin' };
+  return { ok: true, steps: withSlack(steps, sheet), how: 'thevenin' };
 }

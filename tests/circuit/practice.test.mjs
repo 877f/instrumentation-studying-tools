@@ -280,6 +280,57 @@ test('a bridge with a load: V_th and R_th with the load taken out, and the load 
   assert.equal(practiceSheet(bridgeCircuit({ V, arms: [R1, R2, R3, R4] }).circuit, { kind: 'bridge' }).thev.length, 0, 'no load, no Thevenin rows');
 });
 
+test('a bridge worked with V_A and V_B rounded to 3 figures is marked right', () => {
+  // V_A 2.647 V and V_B 2.711 V round to 2.65 and 2.71: −0.06 V for a −63.8 mV answer
+  const plain = practiceSheet(bridgeCircuit({ V: 15, arms: [5600, 1200, 6800, 1500] }).circuit, { kind: 'bridge' });
+  const out = plain.answers.get('Vout');
+  assert.equal(gradeCell('-0.06', out).state, 'right');
+  assert.equal(gradeCell('-63.8m', out).state, 'right');
+  assert.equal(gradeCell('0.06', out).state, 'wrong', 'the sign still counts');
+  assert.match(gradeCell('0.0638', out).msg, /wrong sign/);
+  assert.equal(gradeCell('2.65', out).state, 'wrong', 'V_A alone is not V_out');
+  assert.equal(gradeCell('-0.1', out).state, 'wrong', 'more than rounding can explain');
+  // with a load: open V_A 5.388 V and V_B 5.455 V round to 5.39 and 5.45, so V_th −0.06 V for −66.8 mV,
+  // and the load current and voltage carry the same rounding
+  const loaded = practiceSheet(bridgeCircuit({ V: 12, arms: [2700, 2200, 1200, 1000], load: 10e3 }).circuit, { kind: 'bridge' });
+  assert.equal(gradeCell('-0.06', loaded.answers.get('Vth')).state, 'right');
+  assert.equal(gradeCell('5.1µ', loaded.answers.get('RL:I')).state, 'right');        // 0.06 ÷ (1.76 kΩ + 10 kΩ)
+  assert.equal(gradeCell('51m', loaded.answers.get('RL:V')).state, 'right');
+  // only the boxes reached by subtracting close numbers get the allowance
+  assert.ok(!plain.answers.get('V:A').slack && !plain.answers.get('R2:V').slack, 'V_A comes straight from the divider rule');
+  assert.ok(!loaded.answers.get('Rth').slack, 'R_th has nothing subtracted');
+  const sp = practiceSheet(seriesParallelCircuit({ shape: 'ladder', V: 15, R: [3900, 470, 3900, 470] }).circuit, { kind: 'sp' });
+  assert.ok([...sp.answers.values()].every((r) => !r.slack), 'series-parallel answers have no allowance');
+
+  // every box, worked the way Step by step teaches it with 3 figures at each step
+  let seed = 41;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const r3 = (x) => Number(x.toPrecision(3));
+  for (let n = 0; n < 200; n++) {
+    const spec = randomSpec('bridge', rnd, { load: n % 2 === 1 });
+    const sh = practiceSheet(bridgeCircuit(spec).circuit, { kind: 'bridge' });
+    const [R1, R2, R3, R4] = spec.arms, V = spec.V;
+    const VA0 = r3(V * R2 / (R1 + R2)), VB0 = r3(V * R4 / (R3 + R4));
+    const p = {};
+    if (!spec.load) Object.assign(p, { 'V:A': VA0, 'V:B': VB0, Vout: r3(VA0 - VB0) });
+    else {
+      p.Vth = r3(VA0 - VB0);
+      const P12 = r3(R1 * R2 / (R1 + R2)), P34 = r3(R3 * R4 / (R3 + R4));
+      p.Rth = r3(P12 + P34);
+      const IL = r3(Math.abs(p.Vth) / (p.Rth + spec.load)), s = Math.sign(p.Vth);
+      Object.assign(p, { 'RL:I': IL, 'RL:V': r3(IL * spec.load), Vout: s * r3(IL * spec.load), 'V:A': r3(VA0 - s * IL * P12), 'V:B': r3(VB0 + s * IL * P34) });
+    }
+    Object.assign(p, { 'R1:V': r3(V - p['V:A']), 'R2:V': p['V:A'], 'R3:V': r3(V - p['V:B']), 'R4:V': p['V:B'] });
+    [R1, R2, R3, R4].forEach((R, i) => { p[`R${i + 1}:I`] = r3(p[`R${i + 1}:V`] / R); });
+    p.IT = r3(p['R1:I'] + p['R3:I']);
+    p.RT = r3(V / p.IT);
+    for (const [key, v] of Object.entries(p)) {
+      const g = gradeCell(String(v), sh.answers.get(key));
+      assert.equal(g.state, 'right', `${JSON.stringify(spec)} ${key}: ${v} for ${sh.answers.get(key).value}`);
+    }
+  }
+});
+
 test('the divider’s shape: add and remove taps, switch loads off and on', () => {
   let spec = { ...BOOK_BLEEDER, book: true };
   spec = addTap(spec, () => 0.5);

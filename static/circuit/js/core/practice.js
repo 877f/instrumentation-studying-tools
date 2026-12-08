@@ -107,11 +107,56 @@ export function practiceSheet(circuit, spec = {}, opts = {}) {
           thev.push(add({ key: 'Rth', label: 'R_th', note: 'load out, supply shorted', unit: 'Ω', value: th.Rth }));
         }
       }
+      // the four arms, found by where they connect: R1 from + to A, R2 from A to −, R3 and R4 the same through B
+      const one = (x, y) => {
+        const m = partsC.filter((c) => { const [a, b] = c.def.pins.map((p) => c.pins[p]); return (a === x && b === y) || (a === y && b === x); });
+        return m.length === 1 ? m[0] : null;
+      };
+      const arms = topoSource && topoSource.N === net.ground
+        ? [one(topoSource.P, A.node), one(A.node, topoSource.N), one(topoSource.P, B.node), one(B.node, topoSource.N)] : [];
+      if (arms.length && arms.every(Boolean)) bridgeSlack(answers, arms, topoSource.V, load && answers.has('Vth') ? load.id : null);
     }
   }
 
   return { ok: true, supply, parts, totals, nodes, thev, load: load ? load.id : null, answers, reduce,
     topo: { parts, source: topoSource, ground: net.ground, names } };
+}
+
+/* A bridge worked by hand: V_A and V_B come out close together, rounded to 3 figures, and then get subtracted
+   (V_out, V_th, and the top arms as the supply minus V_A). Rounding moves the difference far more than 1.5 %
+   (2.65 V − 2.71 V = −60 mV against −63.8 mV), so each answer reached that way gets row.slack: the most that
+   3-figure rounding of V_A and V_B can move it, carried through the steps the book (and Step by step) uses. */
+const half = (x) => (x ? 0.5 * 10 ** (Math.floor(Math.log10(Math.abs(x))) - 2) : 0);   // half a unit in the 3rd figure
+
+function bridgeSlack(answers, [a1, a2, a3, a4], V, loadId) {
+  const [R1, R2, R3, R4] = [a1, a2, a3, a4].map(resistanceOf);
+  const val = (k) => (answers.has(k) ? answers.get(k).value : null);
+  const set = (k, s) => { if (answers.has(k) && s > 0 && Number.isFinite(s)) answers.get(k).slack = s; };
+  const VA = val('V:A'), VB = val('V:B');
+  let sA = 0, sB = 0;                 // V_A and V_B straight from the divider rule: just their own rounding
+  if (!loadId) {
+    set('Vout', half(VA) + half(VB));
+  } else {
+    // Thevenin: V_th from the open-circuit V_A and V_B; the load's current and voltage scale with it
+    const VA0 = V * R2 / (R1 + R2), VB0 = V * R4 / (R3 + R4), Vth = VA0 - VB0;
+    if (Math.abs(Vth) < 1e-12) return;
+    const dth = half(VA0) + half(VB0), rel = dth / Math.abs(Vth);
+    const IL = val(`${loadId}:I`);
+    set('Vth', dth);
+    set(`${loadId}:I`, rel * IL);
+    set(`${loadId}:V`, rel * val(`${loadId}:V`));
+    sA = half(VA0) + rel * IL * (R1 * R2 / (R1 + R2));      // V_A = open V_A − I_L × (R1 ∥ R2)
+    sB = half(VB0) + rel * IL * (R3 * R4 / (R3 + R4));
+    set('V:A', sA); set('V:B', sB);
+    // V_out = V_L, or V_A − V_B with the load in: the same rounded V_th runs through both, so only V_th's share
+    // and V_A's and V_B's own rounding add up (V_A − V_B = V_th × R_L ÷ (R_th + R_L))
+    set('Vout', rel * Math.abs(val('Vout')) + half(VA) + half(VB));
+  }
+  const s1 = sA + half(VA), s3 = sB + half(VB);            // the top arms: the supply minus V_A (or V_B)
+  for (const [c, R, s] of [[a1, R1, s1], [a2, R2, sA], [a3, R3, s3], [a4, R4, sB]]) { set(`${c.id}:V`, s); set(`${c.id}:I`, s / R); }
+  const sIT = s1 / R1 + s3 / R3;                            // I_T = I_R1 + I_R3, and R_T = V_S ÷ I_T
+  set('IT', sIT);
+  if (val('RT') && val('IT')) set('RT', val('RT') * sIT / val('IT'));
 }
 
 /* ------------------------------------------------------------------ grading */
@@ -134,14 +179,16 @@ export function gradeCell(text, row) {
   if (x === null) return { state: 'unreadable', msg: 'Type a number, like 4.7k, 1.2 mA or 0.0012.' };
   const v = row.value;
   if (Math.abs(v) < 1e-12) return Math.abs(x) < 1e-9 ? { state: 'right' } : { state: 'wrong', msg: 'Look again at whether any current can flow here.' };
-  const rel = (y) => Math.abs(y - v) / Math.abs(v);
-  const mag = (y) => Math.abs(Math.abs(y) - Math.abs(v)) / Math.abs(v);
-  if ((row.signed ? rel : mag)(x) <= RIGHT) return { state: 'right' };
-  if (row.signed && mag(x) <= RIGHT) return { state: 'wrong', msg: `Right size, wrong sign.${row.note ? ` It's ${row.note}.` : ''}` };
-  const cmp = row.signed ? rel : mag;
-  if (cmp(x) <= CLOSE) return { state: 'close', msg: 'Close. Keep 3 or 4 figures until the end, then round.' };
+  const band = (k) => k * Math.abs(v) + (row.slack || 0);      // slack: what rounding along the way can add (a bridge)
+  const off = (y) => Math.abs(y - v);
+  const offMag = (y) => Math.abs(Math.abs(y) - Math.abs(v));
+  const cmp = row.signed ? off : offMag;
+  const sameSign = !row.signed || Math.sign(x) === Math.sign(v);
+  if (sameSign && cmp(x) <= band(RIGHT)) return { state: 'right' };
+  if (row.signed && offMag(x) <= band(RIGHT)) return { state: 'wrong', msg: `Right size, wrong sign.${row.note ? ` It's ${row.note}.` : ''}` };
+  if (cmp(x) <= band(CLOSE)) return { state: 'close', msg: 'Close. Keep 3 or 4 figures until the end, then round.' };
   for (const f of [1e3, 1e-3, 1e6, 1e-6]) {
-    if (cmp(x * f) <= RIGHT) return { state: 'wrong', msg: 'The digits are right; the prefix is off (m, k, µ?).' };
+    if (cmp(x * f) <= band(RIGHT)) return { state: 'wrong', msg: 'The digits are right; the prefix is off (m, k, µ?).' };
   }
   return { state: 'wrong' };
 }

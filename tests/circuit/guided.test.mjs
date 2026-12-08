@@ -1,7 +1,7 @@
 /* Guided practice: one step at a time in the book's order, every table answer reached, hints in words. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { practiceSheet } from '../../static/circuit/js/core/practice.js';
+import { practiceSheet, gradeCell } from '../../static/circuit/js/core/practice.js';
 import { guidedSteps } from '../../static/circuit/js/core/guided.js';
 import { bleederCircuit, bridgeCircuit, BOOK_BLEEDER, randomSpec, practiceCircuit } from '../../static/circuit/js/core/practice-circuits.js';
 
@@ -64,6 +64,11 @@ test('a bridge’s subtractions check out on a calculator: close voltages keep e
   assert.match(plain.steps.find((s) => s.id === 'Vout').show, /^V_out = V_A − V_B = 2\.6471 V − 2\.7108 V = -63\.8 mV$/);
   const loaded = check(bridgeCircuit({ V: 24, arms: [3300, 3900, 5600, 4700], load: 8200 }).circuit, 'bridge');
   assert.match(loaded.steps.find((s) => s.id === 'Vth').show, /^V_th = 13\.00 V − 10\.95 V = 2\.05 V$/);
+  // the steps carry the table's rounding allowance: V_th worked as 13.0 − 11.0 = 2 V is right
+  const vth = loaded.steps.find((s) => s.id === 'Vth');
+  assert.ok(vth.slack > 0);
+  assert.equal(gradeCell('2', { unit: 'V', value: vth.value, signed: true, slack: vth.slack }).state, 'right');
+  assert.equal(loaded.steps.find((s) => s.id === 'P12').slack, undefined, 'a parallel pair has nothing subtracted');
   // every "a − b = c" line in the bridge's working: the numbers shown give the answer shown, to its last figure
   let seed = 17;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

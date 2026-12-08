@@ -2046,7 +2046,7 @@ function act(name, el) {
       else if (name === 'guide-show') { C.state = 'shown'; C.msg = null; C.draft = formatEng(step.value, step.unit).replace(' ', ''); fillFromStep(step, 'shown'); }
       else if (name === 'guide-next') { P.guide.at += 1; P.guide.cur = {}; }
       else {
-        const res = gradeCell(C.draft, { unit: step.unit, value: step.value, signed: step.signed });
+        const res = gradeCell(C.draft, { unit: step.unit, value: step.value, signed: step.signed, slack: step.slack });
         if (res.state === 'empty') { toast('Type your answer first.'); return; }
         C.tries = (C.tries || 0) + 1;
         if (res.state === 'right') { C.state = 'right'; C.msg = null; fillFromStep(step, C.tries === 1 && !C.hint ? 'first' : 'right'); }
