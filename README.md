@@ -2,9 +2,9 @@
 
 Practice problems with worked solutions for our electronics class. It's live at **https://instrumentationnation.com**.
 
-The front page (`/`) is [Circuit Bench](#circuit-bench). Its top bar links to the **Guide** (the DC Circuits & Components topics and formulas, at `/guide`) and to **Old assignments** (`/old`), the earlier home screen. Old links such as `/#/ch2` forward to `/old#/ch2`.
+The front page (`/`) is [Circuit Bench](#circuit-bench). Its top bar links to the **Guide** (the DC Circuits & Components topics and formulas, at `/guide`) and to **Learning Resources** (`/resources`), the earlier home screen. Old links such as `/#/ch2` forward to `/resources#/ch2`. The folder used to be called Old assignments at `/old`: `/old`, `/old/` and `/old/<anything>` move permanently (301) to the same place under `/resources`, and the `#/...` part comes along, so `/old#/ch2` still opens Chapter 2.
 
-Old assignments lists the study modules. There are four kinds:
+Learning Resources lists the study modules. There are four kinds:
 
 - **Worksheet chapters**, such as Chapter 2 and [Chapter 3: Electrical Calculations](#chapter-3-electrical-calculations): numeric problems from a worksheet, explained below.
 - **Formula drills**, such as the Ohm's Law Wheel: you type formulas from memory. See [Ohm's Law Wheel](#ohms-law-wheel).

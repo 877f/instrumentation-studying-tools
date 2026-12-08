@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Circuit Bench · Instrumentation Nation</title>
 <script>
-  // The bench is the front page. Links from the old home page (/#/ch2, /#/study/...) go to the Old assignments folder.
+  // The bench is the front page. Links from the old home page (/#/ch2, /#/study/...) go to the Learning Resources folder.
   (function forward() {
-    if (/^#\//.test(location.hash)) location.replace('/old' + location.hash);
+    if (/^#\//.test(location.hash)) location.replace('/resources' + location.hash);
     addEventListener('hashchange', forward, { once: true });
   })();
 </script>
@@ -27,7 +27,7 @@
     <nav class="tb-nav" aria-label="Site">
       <a class="brand" href="/tools/circuit" title="About Circuit Bench"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#121920"/><rect x="3" y="3" width="26" height="19" rx="3" fill="#f6f4ec"/><path d="M4 16A17 17 0 0 1 28 16" fill="none" stroke="#17191b" stroke-width="1.8"/><path d="M16 28 24 10.8" stroke="#d42b1e" stroke-width="2.4" stroke-linecap="round"/><rect x="3" y="22" width="26" height="7" fill="#121920"/></svg><span>Circuit Bench</span></a>
       <a class="tb-link" href="/guide#/study/dc-circuits" target="_blank" rel="noopener" title="Explanations and formulas for every topic (opens in a new tab)">Guide ↗</a>
-      <a class="tb-link" href="/old" title="Earlier worksheets, drills and study guides. Your circuit is saved.">Old assignments</a>
+      <a class="tb-link" href="/resources" title="Chapter 6 final prep, worksheets, drills and study guides. Your circuit is saved.">Learning Resources</a>
     </nav>
     <div class="tb-actions">
       <button class="tbtn tb-practice" id="practiceBtn" aria-pressed="false" title="Practice for the final: find every resistor's voltage and current">Practice</button>

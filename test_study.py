@@ -280,7 +280,7 @@ def api_tests():
     check([s["id"] for s in d["sections"]] == ["2.1", "2.2", "2.3", "2.4"], "sections")
     check(all(s["formulas"] and s["flashcards"] and s["types"] for s in d["sections"]), "every section needs content")
     r = c.get("/study/")
-    check(r.status_code in (301, 302) and r.headers["Location"].endswith("/old#/study"), "/study/ redirect")
+    check(r.status_code in (301, 302) and r.headers["Location"].endswith("/resources#/study"), "/study/ redirect")
 
     for sec in ("2.1", "2.2", "2.3", "2.4"):
         q = c.post("/api/study/problem", json={"chapter": "geometry-ch2", "section": sec}).get_json()["question"]

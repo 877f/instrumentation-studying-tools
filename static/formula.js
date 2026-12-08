@@ -85,7 +85,7 @@ function formulaModuleView(c) {
   const m = fmod(c);
   const best = bestBlank(m);
   const tried = c.levels.some((lv) => levelStats(m, lv).answers) || m.blanks.length;
-  app.innerHTML = `${rail('#/', 'Old assignments')}
+  app.innerHTML = `${rail('#/', 'Learning Resources')}
     <header class="page-head"><div class="label">Formula drill</div><h1>${esc(c.title)}</h1>
       <p class="lede">${esc(c.intro)}</p></header>
     <div class="mod-grid">

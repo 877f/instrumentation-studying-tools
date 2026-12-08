@@ -180,11 +180,11 @@ async function homeView(token) {
   if (token !== renderToken) return;
   app.innerHTML = `${rail('/', 'Circuit Bench')}
     <header class="hero">
-      <h1 class="wordmark"><span>Old</span> <span>assignments</span></h1>
-      <p class="lede">Earlier worksheets, formula drills, problem sets and study guides. Circuit Bench is the front page now.</p>
+      <h1 class="wordmark"><span>Learning</span> <span>Resources</span></h1>
+      <p class="lede">Final prep, worksheets, formula drills, problem sets and study guides. Circuit Bench is the front page.</p>
     </header>
     ${resumeBanner()}
-    <section class="bays" aria-label="Old assignments">${chapters.map((c) =>
+    <section class="bays" aria-label="Learning Resources">${chapters.map((c) =>
       (c.type === 'formula' ? formulaCard(c) : c.type === 'problems' ? problemCard(c)
         : c.type === 'study' ? studyCard(c) : chapterBay(c))).join('')}</section>
     <p class="fine">${canSave ? 'Chapter progress is saved in this browser. Formula drills and problem sets reset when you close the page.'
@@ -216,7 +216,7 @@ async function chapterView(cid, tab, token) {
   if (c.type === 'study') return go(`#/study/${c.id}`, true);   // study.js
   const label = (t) => t[0].toUpperCase() + t.slice(1);
   const m = Math.min(masteredCount(c.id), c.question_count);
-  app.innerHTML = `${rail('#/', 'Old assignments')}
+  app.innerHTML = `${rail('#/', 'Learning Resources')}
     <div class="ch-grid">
       <header class="page-head"><div class="head-row">
         <div class="head-text"><div class="label">${esc(c.kicker)}</div><h1>${esc(c.title)}</h1></div>

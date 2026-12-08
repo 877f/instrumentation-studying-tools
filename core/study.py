@@ -178,7 +178,7 @@ class StudyChapter:
         self.kicker = meta.get("kicker", "")
         self.tag = meta.get("tag", "")
         self.intro = meta.get("intro", "")
-        # "bench": the guide belongs to Circuit Bench (opened from its Formulas links), not the Old assignments list
+        # "bench": the guide belongs to Circuit Bench (opened from its Formulas links), not the Learning Resources list
         self.home = meta.get("home")
         self.sections = meta["sections"]
         self.section_ids = [s["id"] for s in self.sections]

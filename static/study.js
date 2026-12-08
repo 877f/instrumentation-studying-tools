@@ -113,7 +113,7 @@ function studyCard(c) {
 async function studyLandingView(token) {
   const list = (await getChapters()).filter((c) => c.type === 'study' && !isRef(c));
   if (token !== renderToken) return;
-  app.innerHTML = `${rail('#/', 'Old assignments')}
+  app.innerHTML = `${rail('#/', 'Learning Resources')}
     <header class="page-head"><div class="label">Study guide</div><h1>Study guide</h1>
       <p class="lede">Formula cards, practice with fresh numbers, quizzes and flashcards.</p></header>
     <section class="bays" aria-label="Study-guide chapters">${list.map(studyCard).join('')}</section>
@@ -134,7 +134,7 @@ function sectionList(c) {
 function chapterPage(c, tab, focus) {
   const ms = sgMastery(c.id, c.type_ids);
   const ref = isRef(c);
-  app.innerHTML = `${ref ? rail('/', 'Circuit Bench') : rail('#/', 'Old assignments')}
+  app.innerHTML = `${ref ? rail('/', 'Circuit Bench') : rail('#/', 'Learning Resources')}
     <div class="ch-grid">
       <header class="page-head"><div class="head-row">
         <div class="head-text"><div class="label">${esc(ref ? 'Circuit Bench guide' : c.kicker)}</div><h1>${esc(c.title)}</h1></div>

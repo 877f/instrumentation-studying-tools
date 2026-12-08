@@ -128,12 +128,18 @@ def api_tests():
 
     r = c.get("/")
     check(r.status_code == 200 and b"js/app.js" in r.data and b"Circuit Bench" in r.data, "the front page is Circuit Bench")
-    check(b"location.replace('/old' + location.hash)" in r.data and b"hashchange" in r.data, "old /#/ links are forwarded to the Old assignments folder")
-    for url in ("/old", "/old/", "/guide"):
+    check(b"location.replace('/resources' + location.hash)" in r.data and b"hashchange" in r.data, "old /#/ links are forwarded to the Learning Resources folder")
+    check(b'href="/resources"' in r.data and b"Learning Resources" in r.data and b"Old assignments" not in r.data, "the bench's top bar links to Learning Resources")
+    for url in ("/resources", "/resources/", "/guide"):
         r = c.get(url)
-        check(r.status_code == 200 and b"Instrumentation Nation" in r.data and b"/static/app.js" in r.data, f"{url} serves the old home page")
+        check(r.status_code == 200 and b"Instrumentation Nation" in r.data and b"/static/app.js" in r.data, f"{url} serves the Learning Resources page")
+    for old, new in (("/old", "/resources"), ("/old/", "/resources"), ("/old/x/y", "/resources/x/y"), ("/old?a=1", "/resources?a=1")):
+        r = c.get(old)
+        check(r.status_code == 301 and r.headers["Location"].endswith(new), f"{old} moves permanently to {new}")
     r = c.get("/study")
-    check(r.status_code == 302 and r.headers["Location"].endswith("/old#/study"), "/study goes to the study guides in the folder")
+    check(r.status_code == 302 and r.headers["Location"].endswith("/resources#/study"), "/study goes to the study guides in the folder")
+    js = c.get("/static/app.js").get_data(as_text=True)
+    check("Learning Resources" in js and "Old assignments" not in js, "the folder is called Learning Resources")
     check(c.get("/static/app.js").status_code == 200 and c.get("/static/app.css").status_code == 200, "static files")
     check("new Event('input'" in c.get("/static/app.js").get_data(as_text=True), "keypad taps must fire an input event")
     r = c.get("/healthz")
@@ -142,7 +148,7 @@ def api_tests():
     chapters = c.get("/api/chapters").get_json()
     homes = {ch["id"]: ch.get("home") for ch in chapters}
     check(homes.get("dc-circuits") == "bench" and homes.get("geometry-ch2") is None,
-          "the DC guide belongs to the bench; the others stay in Old assignments")
+          "the DC guide belongs to the bench; the others stay in Learning Resources")
     check([(ch["id"], ch["type"]) for ch in chapters][:2] == [("ch2", "worksheet"), ("ohms-wheel", "formula")]
           and chapters[0]["question_count"] == 54, "module list: chapter 2, then the Ohm's Law Wheel")
     d = c.get("/api/chapters/ch2").get_json()

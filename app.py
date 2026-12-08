@@ -116,20 +116,32 @@ def page(name):
 
 
 # Circuit Bench is the front page. It runs entirely in the browser (static/circuit/); the server only
-# hands out its pages. Old links like /#/ch2 land on the bench, which forwards them to /old#/ch2.
+# hands out its pages. Old links like /#/ch2 land on the bench, which forwards them to /resources#/ch2.
 @app.get("/")
 @app.get("/tools/circuit/bench")
 def circuit_editor():
     return page("circuit/bench.html")
 
 
-# The old home page (worksheets, formula drills, problem sets, study guides), kept as a folder. The same
-# page at /guide opens the bench's own guide (DC Circuits & Components), which isn't listed in the folder.
+# Learning Resources: the old home page (worksheets, formula drills, problem sets, study guides, Chapter 6
+# Final Prep), kept as a folder. The same page at /guide opens the bench's own guide (DC Circuits &
+# Components), which isn't listed in the folder.
+@app.get("/resources")
+@app.get("/resources/")
+@app.get("/guide")
+def learning_resources():
+    return page("index.html")
+
+
+# The folder used to be "Old assignments" at /old. Old links keep working: /old, /old/ and /old/<anything>
+# move permanently to the same place under /resources. The query string comes along, and browsers keep
+# the #/... part themselves, so /old#/ch2 lands on /resources#/ch2.
 @app.get("/old")
 @app.get("/old/")
-@app.get("/guide")
-def old_assignments():
-    return page("index.html")
+@app.get("/old/<path:rest>")
+def old_folder(rest=""):
+    qs = request.query_string.decode("latin-1")
+    return redirect((f"/resources/{rest}" if rest else "/resources") + (f"?{qs}" if qs else ""), 301)
 
 
 @app.get("/tools/circuit")
@@ -355,7 +367,7 @@ def study_lookup(body):
 @app.get("/study")
 @app.get("/study/")
 def study_home():
-    return redirect("/old#/study")
+    return redirect("/resources#/study")
 
 
 @app.post("/api/study/problem")

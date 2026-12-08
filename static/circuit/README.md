@@ -2,7 +2,7 @@
 
 A DC circuit builder and multimeter safety trainer that runs entirely in the browser.
 
-- `/` (the site's front page) and `/tools/circuit/bench` are the editor and meter. Its top bar links to the Guide (`/guide`) and Old assignments (`/old`); a `#/...` hash from the old home page forwards to `/old`.
+- `/` (the site's front page) and `/tools/circuit/bench` are the editor and meter. Its top bar links to the Guide (`/guide`) and Learning Resources (`/resources`, formerly Old assignments at `/old`, which redirects); a `#/...` hash from the old home page forwards to `/resources`.
 - `/tools/circuit` is the about page.
 - `/tools/circuit/debug` is the solver debug page (paste circuit JSON, see every value).
 
