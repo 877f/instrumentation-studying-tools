@@ -81,10 +81,11 @@ function partResult(part, g) {
 export function asksHTML(problem, responses = {}, graded = null, reveal = false) {
   return problem.asks.map((a) => {
     const g = graded && graded[a.id];
-    const state = g ? (g.right ? 'ok' : 'no') : reveal ? 'rev' : '';
+    const state = g ? (g.right ? 'c6-good' : 'c6-bad') : reveal ? 'c6-rev' : '';
     return `<div class="pfield c6-ask ${state}" data-cell="${esc(a.id)}">
       <label class="c6-ask-label" for="c6-${esc(a.id)}-0">${sub(a.label)}</label>
-      ${a.parts.map((p, i) => partHTML(a, p, i, (responses[a.id] || {})[i], !!(g || reveal))).join('')}
+      ${a.parts.map((p, i) => `<div class="c6-part${g ? (g.parts[i].status === 'right' ? ' c6-ok' : ' c6-no') : ''}">${
+        partHTML(a, p, i, (responses[a.id] || {})[i], !!(g || reveal))}</div>`).join('')}
       ${g ? `<ul class="c6-marks">${a.parts.map((p, i) => partResult(p, g.parts[i])).join('')}</ul>`
         : reveal ? `<p class="c6-fix">Answer: <span class="mono">${a.parts.map((p) => esc(answerText(p))).join(' · ')}</span></p>` : ''}
     </div>`;

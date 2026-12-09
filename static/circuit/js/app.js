@@ -30,7 +30,7 @@ import { copyPart, pastePart } from './core/clipboard.js';
 import { practiceSheet, gradeAll, checkWork, gradeCell, categoryOf, stepCategory, tallyWeak, topWeak, kindOfCategory } from './core/practice.js';
 import { guidedSteps } from './core/guided.js';
 import { practiceCircuit, randomSpec, BOOK_BLEEDER, addTap, removeTap, toggleLoad } from './core/practice-circuits.js';
-import { practicePanel, practiceChooser, bridgeLoadQuestion, fmtTime } from './views/practice.js';
+import { practicePanel, practiceChooser, bridgeLoadQuestion } from './views/practice.js';
 import { initCalculator } from './views/calculator.js';
 
 const STORE_KEY = 'circuit-bench:v1';
@@ -436,7 +436,7 @@ function loadState(d) {
   if (typeof d.bookDone === 'boolean') S.bookDone = d.bookDone;
   if (d.weak && typeof d.weak === 'object') S.weak = d.weak;
   S.practice = d.practice && typeof d.practice === 'object' && d.practice.kind
-    ? { entries: {}, marks: {}, roles: {}, work: null, shown: false, peek: false, ...d.practice } : null;
+    ? { entries: {}, marks: {}, roles: {}, work: null, shown: false, peek: false, ...d.practice, mock: undefined } : null;
   dropStaleProbes();
   return true;
 }
@@ -620,12 +620,12 @@ function openPracticeChooser() {
 function startPractice(kind, opts = {}) {
   let spec = null;
   if (kind !== 'board') {
-    const same = S.practice && S.practice.kind === kind && !S.practice.mock && S.practice.spec;
+    const same = S.practice && S.practice.kind === kind && S.practice.spec;
     const o = { load: opts.load ?? !!(same && same.load), taps: same && same.chain ? same.chain.length - 1 : 2 };
     spec = kind === 'bleeder' && !S.bookDone && !opts.mode ? { ...BOOK_BLEEDER, book: true } : randomSpec(kind, Math.random, o);
     if (spec.book) S.bookDone = true;
   }
-  deal(kind, spec, { mode: opts.mode || (S.practice && !S.practice.mock ? S.practice.mode : 'table') });
+  deal(kind, spec, { mode: opts.mode || (S.practice ? S.practice.mode : 'table') });
   toast(spec ? 'Fill in the table. Undo (Ctrl+Z) brings back your old board.' : 'Fill in the table for the circuit on the board.');
 }
 
@@ -654,56 +654,7 @@ function deal(kind, spec, extra = {}) {
   render();
 }
 
-/* The mock final: one series-parallel, one bleeder, one bridge (a load half the time), no hints. */
-function startMock(timed) {
-  const kinds = ['sp', 'bleeder', 'bridge'];
-  const specs = [randomSpec('sp'), randomSpec('bleeder'), randomSpec('bridge', Math.random, { load: Math.random() < 0.5 })];
-  const M = { kinds, specs, i: 0, results: [], timed: !!timed, t0: Date.now(), ms: 0, done: false, review: null };
-  deal(kinds[0], specs[0], { mock: M });
-  toast(timed ? 'Mock final: three circuits. The clock is running.' : 'Mock final: three circuits. Submit each when you’re done.');
-}
-
-function submitMock() {
-  const P = S.practice, M = P && P.mock;
-  if (!M || M.done) return;
-  const { sheet } = practiceNow();
-  if (!sheet.ok) return;
-  const keys = [...sheet.answers.keys()];
-  const blanks = keys.filter((k) => !String(P.entries[k] || '').trim()).length;
-  if (blanks && !window.confirm(`${blanks} box${blanks > 1 ? 'es are' : ' is'} still blank. Submit anyway?`)) return;
-  const marks = gradeAll(sheet, P.entries);
-  const ok = (k) => marks[k] && marks[k].state === 'right';
-  S.weak = tallyWeak(S.weak, keys.map((k) => ({ cat: categoryOf(k, sheet, P.kind), ok: ok(k) })));
-  M.results.push({ kind: P.kind, spec: P.spec, entries: { ...P.entries }, marks, right: keys.filter(ok).length, total: keys.length,
-    misses: keys.filter((k) => !ok(k)).map((k) => categoryOf(k, sheet, P.kind)) });   // one per box missed
-  if (M.i + 1 < M.kinds.length) {
-    M.i += 1;
-    deal(M.kinds[M.i], M.specs[M.i], { mock: M, prevOverlay: P.prevOverlay });
-    return;
-  }
-  M.done = true;
-  M.ms = Date.now() - M.t0;
-  save();
-  render();
-}
-
-/** Look back at one mock circuit: the student's answers marked, the right answers, and the worked solution. */
-function reviewMock(i) {
-  const P = S.practice, M = P && P.mock;
-  if (!M || !M.done || !M.results[i]) return;
-  const r = M.results[i];
-  const { circuit } = practiceCircuit(r.kind, r.spec, { registry });
-  if (S.pending) cancelWire();
-  S.circuit = circuit;
-  S.probes = { red: null, black: null };
-  S.sel = null;
-  M.review = i;
-  Object.assign(P, { kind: r.kind, spec: r.spec, entries: { ...r.entries }, marks: { ...r.marks }, shown: true, mode: 'table', work: null,
-    hintKey: null, sig: wiringSig(circuit), dealt: wiringSig(circuit) });
-  afterChange();
-  fit();
-  render();
-}
+/* The mock final moved to Chapter 6 Final Prep (/resources#/ch6); the Practice chooser links to it. */
 
 /** The practice table and steps for the board as it is now (cached until the wiring changes). */
 let pgCache = null;
@@ -715,7 +666,7 @@ function practiceNow() {
     const sheet = practiceSheet(S.circuit, { kind: P.kind, roles: P.roles }, { registry });
     pgCache = { sig, kind: P.kind, sheet, guide: null };
   }
-  const wantSteps = P.mode === 'guided' || (P.mock && P.mock.done && P.mock.review !== null);
+  const wantSteps = P.mode === 'guided';
   if (wantSteps && !pgCache.guide) pgCache.guide = guidedSteps(S.circuit, pgCache.sheet, P.kind, { registry });
   return pgCache;
 }
@@ -2122,20 +2073,7 @@ function act(name, el) {
       render();
       return;
     case 'practice-peek':
-      if (S.practice && S.practice.mock && !S.practice.mock.done) { toast('The meter stays covered during the mock final.'); return; }
       if (S.practice) { S.practice.peek = true; save(); render(); }
-      return;
-    case 'mock-start':
-      startMock(el.dataset.timed === '1');
-      return;
-    case 'mock-submit':
-      submitMock();
-      return;
-    case 'mock-review':
-      reviewMock(Number(el.dataset.i));
-      return;
-    case 'mock-score':
-      if (S.practice && S.practice.mock) { S.practice.mock.review = null; save(); render(); }
       return;
     case 'practice-cover':
       if (S.practice) { S.practice.peek = false; S.overlay = false; save(); render(); }
@@ -2323,7 +2261,6 @@ async function boot() {
   $('redoBtn').onclick = redo;
   $('overlayBtn').onclick = () => {
     if (hiding() && !S.overlay) {
-      if (S.practice.mock && !S.practice.mock.done) { toast('Values stay covered during the mock final.'); return; }
       S.practice.peek = true; toast('Values on: the answers show on the board.');
     }
     S.overlay = !S.overlay; save(); render();
@@ -2367,7 +2304,6 @@ async function boot() {
     const d = e.target.closest('[data-act-dlg]');
     if (d) {
       e.preventDefault();
-      if (d.dataset.actDlg === 'mock') { const timed = $('mockTimed').checked; $('practiceDlg').close(); startMock(timed); }
       if (d.dataset.actDlg === 'weak-reset' && window.confirm('Clear your weak spots? This only resets the list.')) { S.weak = {}; save(); openPracticeChooser(); }
       return;
     }
@@ -2432,10 +2368,6 @@ async function boot() {
     render();
   };
   window.addEventListener('keydown', onKey);
-  setInterval(() => {
-    const t = $('ptimer'), M = S.practice && S.practice.mock;
-    if (t && M && !M.done) t.textContent = fmtTime(Date.now() - M.t0);
-  }, 1000);
 
   if (wantDemo) { startDemo(); return; }
   render();

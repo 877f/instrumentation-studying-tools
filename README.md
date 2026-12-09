@@ -22,6 +22,17 @@ Each worksheet chapter has three tabs:
 
 Progress is saved in each person's own browser. Nobody else sees it, and the server stores nothing. Progress on your phone and progress on your laptop are tracked separately.
 
+## Chapter 6 Final Prep
+
+Practice for the Floyd chapter 6 final (series-parallel circuits). It's the first card in Learning Resources, at `/resources#/ch6` (short link: `/tools/ch6-final`). The code is in `static/ch6/`. It runs in the browser and reuses Circuit Bench's drawing and its nodal solver.
+
+- **Problem generator:** pick a subchapter or **All mixed** to get a new problem with its circuit drawn. **Check** marks each answer box and shows the right answer under it, then the full worked solution: every step's formula, the numbers in it, and units on every value. Hints are words only, and no formula appears before Check.
+- **Mock final:** you choose the number of questions (1–30), a time limit or none, and the topics. Every chosen topic comes up at least once, and 6-2, 6-3, 6-6 and 6-8 come up twice as often as the others. There are no hints or marks until you submit. The countdown submits on its own at 0:00, and answers are saved as you type, so a reload loses nothing. The results show your score, a table by subchapter, and every question with your answer, the right answer and the worked solution. **Retry missed topics** starts a new mock from the subchapters with misses, worst first. The last 20 scores are saved in this browser.
+- **Topics** (`static/ch6/js/core/topics.js`; flip `on` to toggle one): 6-6 Thevenin (a divider with a series resistor, or an unbalanced bridge with the load across its middle) and 6-8 Superposition (V1 left, V2 right, R1 and R2 across the top, R3 from the center node to ground, a source sometimes flipped). 6-7 is left out on purpose.
+- **Grading:** an answer is right when it equals the true value rounded once to 3 significant figures. Trailing zeros are optional (`4.7k` = `4.70k`), and in a whole number they don't count (`1000` is fine for 1.00 kΩ). An answer with more than 3 significant figures is marked wrong, with a note to round. Prefixes can be typed (`4.7k`, `2.5m`, `10M`, `3.3µ` or `3.3u`) or picked from the box's unit list. A typed prefix wins, and a typed unit with no prefix (`6.19 V`) means the base unit. Directions (→ ← ↓ ↑, only the two that fit the resistor), which end is +, and which bridge point is higher are dropdowns, marked separately from the size. The + end is where the current enters.
+- **Correctness:** each problem is worked step by step at full precision. Then every answer is measured again on the drawn circuit with Circuit Bench's nodal solver (`static/ch6/js/core/verify.js`), which never sees the steps. A problem the two disagree on is never shown. The tests cover the hand-checked cases, 500 random problems per topic, and KCL and KVL from the step-by-step values.
+- **Tests:** `node --test` runs `tests/ch6/` with the bench's tests.
+
 ## Typing answers
 
 Units are optional. Without a unit, the answer is read in the unit shown in the answer box.
@@ -160,7 +171,7 @@ Defaults I chose:
 
 A DC circuit builder and multimeter trainer, and the site's front page (`/`, also `/tools/circuit/bench`; the about page is `/tools/circuit`). It runs entirely in the browser; Flask only serves its pages. The code, and how to add parts or meters, is in [`static/circuit/README.md`](static/circuit/README.md). The solver debug page is at `/tools/circuit/debug`.
 
-**Practice** (top bar) is final-exam practice: a series-parallel circuit, a loaded divider with a bleeder (Floyd Fig. 6-28 first), a Wheatstone bridge, or the circuit on the board, with a table of every resistor's voltage and current to fill in (Check, Check my work, Show answers), a **Step by step** mode in the book's order, a timed **Mock final** with worked solutions, and a **Weak spots** list. The meter and values are covered while you work. Details in [`static/circuit/README.md`](static/circuit/README.md).
+**Practice** (top bar) is final-exam practice: a series-parallel circuit, a loaded divider with a bleeder (Floyd Fig. 6-28 first), a Wheatstone bridge, or the circuit on the board, with a table of every resistor's voltage and current to fill in (Check, Check my work, Show answers), a **Step by step** mode in the book's order, and a **Weak spots** list. The **Mock final** link at the top of the Practice menu opens the one in [Chapter 6 Final Prep](#chapter-6-final-prep). The meter and values are covered while you work. Details in [`static/circuit/README.md`](static/circuit/README.md).
 
 **Calculator** (the calculator icon in the top bar) opens a floating calculator, hidden until you press it. While it's open, number-pad keys type into it (Num Lock on or off), unless you're typing in an answer box. Type a whole expression, such as `12 ÷ (100 + 220)`, and press Enter. Details and keyboard keys in [`static/circuit/README.md`](static/circuit/README.md).
 

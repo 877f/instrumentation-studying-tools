@@ -144,6 +144,13 @@ def old_folder(rest=""):
     return redirect((f"/resources/{rest}" if rest else "/resources") + (f"?{qs}" if qs else ""), 301)
 
 
+# Chapter 6 Final Prep lives in Learning Resources (static/ch6/, routes #/ch6...). A short link to it:
+@app.get("/tools/ch6-final")
+@app.get("/tools/ch6-final/")
+def ch6_final():
+    return redirect("/resources#/ch6")
+
+
 @app.get("/tools/circuit")
 def circuit_bench():
     return page("circuit/index.html")

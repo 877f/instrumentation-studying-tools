@@ -1,6 +1,6 @@
 'use strict';
 /* Instrumentation Nation front end. Plain JS, no build step.
-   Routes:  #/   ·   #/<chapter>/<practice|formulas|progress>   ·   #/quiz   ·   #/summary
+   Routes:  #/   ·   #/<chapter>/<practice|formulas|progress>   ·   #/quiz   ·   #/summary   ·   #/ch6… (Chapter 6 Final Prep)
    Progress is saved in this browser (localStorage), per chapter. The server keeps nothing.
    Meters, lamps, color bands and the progress scale come from instruments.js. */
 
@@ -130,6 +130,7 @@ async function render() {
     if (Object.hasOwn(FORMULA_ROUTES, first)) return await FORMULA_ROUTES[first](second, token);   // formula.js
     if (Object.hasOwn(PROBLEM_ROUTES, first)) return await PROBLEM_ROUTES[first](second, token);   // problems.js
     if (Object.hasOwn(STUDY_ROUTES, first)) return await STUDY_ROUTES[first](second, token);       // study.js
+    if (window.CH6_ROUTES && Object.hasOwn(window.CH6_ROUTES, first)) return await window.CH6_ROUTES[first](second, token);   // ch6/js/main.js
     return await chapterView(decodeURIComponent(first), TABS.includes(second) ? second : 'practice', token);
   } catch (e) {
     if (token === renderToken) errorView(e.message);
@@ -184,7 +185,7 @@ async function homeView(token) {
       <p class="lede">Final prep, worksheets, formula drills, problem sets and study guides. Circuit Bench is the front page.</p>
     </header>
     ${resumeBanner()}
-    <section class="bays" aria-label="Learning Resources">${chapters.map((c) =>
+    <section class="bays" aria-label="Learning Resources">${window.CH6_CARD ? window.CH6_CARD() : ''}${chapters.map((c) =>
       (c.type === 'formula' ? formulaCard(c) : c.type === 'problems' ? problemCard(c)
         : c.type === 'study' ? studyCard(c) : chapterBay(c))).join('')}</section>
     <p class="fine">${canSave ? 'Chapter progress is saved in this browser. Formula drills and problem sets reset when you close the page.'

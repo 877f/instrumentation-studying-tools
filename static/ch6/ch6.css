@@ -1,0 +1,125 @@
+/* Chapter 6 Final Prep, on top of /static/app.css (tokens, fonts, .face, .btn, .pfield, .verdict, .solution).
+   The schematic rules are Circuit Bench's (static/circuit/css/editor.css), scoped to .c6-board so nothing on the
+   bench changes. Colors follow the bench: resistance blue, current green, voltage red. */
+
+/* ------------------------------------------------------------ the schematic */
+.c6-board { --board: var(--faceplate); --board-ink: var(--ink); --c-r: #1d5fd0; --c-i: #0f7d46; --c-v: #c4302b;
+  display: block; width: 100%; height: auto; max-height: 460px; user-select: none; -webkit-user-select: none; }
+@media (prefers-color-scheme: dark) { .c6-board { --c-r: #76abff; --c-i: #52d486; --c-v: #ff7268; } }
+.c6-board .ink { fill: none; stroke: var(--board-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.c6-board .ink.thin { stroke-width: 1.8; }
+.c6-board .ink.body { fill: var(--board); }
+.c6-board .ink.plate { stroke-width: 2.6; }
+.c6-board .ink.plate.thick { stroke-width: 5; }
+.c6-board .part-hit, .c6-board .wire-hit, .c6-board .pin { fill: transparent; stroke: transparent; }
+.c6-board .wire-line { fill: none; stroke: var(--board-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.c6-board .tee, .c6-board .junction { fill: var(--board-ink); }
+.c6-board .node-name { font: 800 15px var(--f-sans); fill: var(--board-ink); paint-order: stroke; stroke: var(--board); stroke-width: 4px; stroke-linejoin: round; }
+.c6-board .pname { font: 700 14px var(--f-label); letter-spacing: .08em; fill: var(--ink-muted, var(--muted)); }
+.c6-board .pval { font: 600 13px var(--f-mono); fill: var(--board-ink); }
+.c6-board .pval.r { fill: var(--c-r); }
+.c6-board .pval.q { fill: var(--c-v); font-weight: 800; font-size: 15px; }
+.c6-board .pvals { font: 700 11.5px var(--f-mono); }
+.c6-board .pvals .tag { font: 700 11px var(--f-sans); fill: var(--ink-muted, var(--muted)); }
+.c6-board .pvals.iv-i, .c6-board .pvals .iv-i { fill: var(--c-i); }
+.c6-board .pvals.iv-v, .c6-board .pvals .iv-v { fill: var(--c-v); }
+.c6-board .leader-line { fill: none; stroke: var(--ink-muted, var(--muted)); stroke-width: 1.2; }
+.c6-board .leader-tip { fill: var(--ink-muted, var(--muted)); }
+.c6-board .lbl-moved text { paint-order: stroke; stroke: var(--board); stroke-width: 4px; stroke-linejoin: round; }
+.c6-board .part.th-ghost { opacity: .22; }
+.c6-board .part.th-short .ink { stroke: var(--c-v); stroke-dasharray: 6 4; }
+.c6-fig { margin: 14px 0 6px; padding: 8px; border-radius: 12px; background: var(--faceplate); box-shadow: inset 0 0 0 1px var(--hairline); }
+.c6-fig.small .c6-board { max-height: 300px; }
+
+/* ------------------------------------------------------------ question */
+.c6-task { font-size: clamp(18px, 2.2vw, 22px); }
+.c6-givens { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.c6-givens b { font-weight: 600; }
+.c6-ask { margin-top: 18px; }
+.c6-ask-label { display: block; margin-bottom: 6px; font-weight: 750; font-size: 16px; }
+.c6-part + .c6-part { margin-top: 8px; }
+.c6-num input { min-width: 0; }
+.c6-unit, .c6-choice select { height: 52px; min-width: 88px; padding: 0 10px; border: 0; border-radius: 11px; background: var(--faceplate-2); color: var(--text);
+  font: 600 17px var(--f-mono); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .14), inset 0 0 0 1px var(--hairline); }
+.c6-unit:focus, .c6-choice select:focus { outline: none; box-shadow: 0 0 0 2.5px var(--ink); }
+.c6-choice { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.c6-choice span { font-size: 14.5px; font-weight: 650; color: var(--muted); min-width: 9em; }
+.c6-choice select { flex: 1; min-width: 12em; max-width: 22em; font-family: var(--f-sans); }
+.c6-ticks { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.c6-tick { display: flex; align-items: flex-start; gap: 10px; font-size: 16px; line-height: 1.35; cursor: pointer; }
+.c6-tick input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--ink); }
+.c6-ask.miss input[type=text], .c6-ask.miss select { box-shadow: inset 0 0 0 2px var(--stop); background: var(--stop-wash); }
+.c6-part.c6-ok input[type=text], .c6-part.c6-ok select { background: var(--go-wash); box-shadow: inset 0 0 0 2px var(--go); }
+.c6-part.c6-no input[type=text], .c6-part.c6-no select { background: var(--stop-wash); box-shadow: inset 0 0 0 2px var(--stop); }
+.c6-ask input:disabled, .c6-ask select:disabled { opacity: 1; color: var(--text); }
+.c6-marks { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 15px; }
+.c6-marks .ok b { color: var(--go-ink); }
+.c6-marks .no b { color: var(--stop-ink); }
+.c6-marks .mono { font-family: var(--f-mono); font-weight: 600; }
+.c6-note { display: block; color: var(--muted); font-size: 14px; }
+.c6-fix { margin: 6px 0 0; font-size: 15px; }
+.c6-mode { flex: 1; min-width: 0; font-weight: 700; color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ------------------------------------------------------------ worked solution */
+.c6-solution .c6-round { margin: 0 18px 4px; font-size: 14px; color: var(--muted); }
+.c6-step { padding: 6px 18px 12px; }
+.c6-step h3 { margin: 10px 0 4px; font: 780 17px/1.3 var(--f-sans); }
+.c6-step p { margin: 6px 0; font-size: 16px; line-height: 1.5; }
+.c6-eq { font-family: var(--f-mono); font-variant-ligatures: none; font-size: 15px !important; overflow-wrap: anywhere; }
+.c6-check { color: var(--muted); font-size: 14.5px !important; }
+.c6-keep { padding: 9px 12px; border-radius: 10px; background: var(--amber-wash); font-weight: 650; }
+
+/* ------------------------------------------------------------ home */
+.c6-h { margin: 28px 0 10px; }
+.c6-h:first-of-type { margin-top: 6px; }
+.c6-topic .bubble b { font-size: 13px; }
+.c6-topics { display: grid; gap: 10px; }
+.c6-setup .setting input { width: 6em; }
+.c6-history { list-style: none; margin: 0; padding: 6px 18px; }
+.c6-history li { display: flex; gap: 14px; padding: 10px 0; border-top: 1px solid var(--hairline); font-size: 15px; }
+.c6-history li:first-child { border-top: 0; }
+.c6-history small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.c6-hpct { flex: none; width: 3.2em; font-weight: 700; font-size: 18px; }
+
+/* ------------------------------------------------------------ mock final */
+.c6-strip { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.c6-strip a { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 4px; border-radius: 8px; text-decoration: none;
+  color: var(--muted); font: 600 14px var(--f-mono); box-shadow: inset 0 0 0 1px var(--hairline); }
+.c6-strip a.done { color: var(--text); background: var(--faceplate-2); }
+.c6-strip a.on { color: var(--faceplate); background: var(--ink); box-shadow: none; }
+.c6-mock .timer { min-width: 4.5em; }
+.c6-mock .timer.low { color: var(--stop-ink); }
+.c6-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 22px; }
+.c6-nav .btn { min-height: 50px; padding: 0 20px; }
+
+/* ------------------------------------------------------------ results */
+.c6-bytopic { width: 100%; }
+.c6-after .btn small { font-weight: 500; margin-left: 6px; }
+.c6-review { margin-top: 14px; }
+.c6-review > summary { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 16px 20px; cursor: pointer;
+  font-weight: 750; font-size: 16.5px; }
+.c6-review > summary small { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.c6-review.ok > summary span { color: var(--go-ink); }
+.c6-review.no > summary span { color: var(--stop-ink); }
+.c6-review-body { padding: 0 20px 18px; }
+.c6-review-body .c6-solution { box-shadow: none; background: var(--faceplate-2); }
+
+/* phones: the drawing shrinks to about half size, so its text is drawn bigger to stay readable */
+@media (max-width: 640px) {
+  .c6-board { overflow: visible; }
+  .c6-board .pname { font-size: 20px; }
+  .c6-board .pval { font-size: 19px; }
+  .c6-board .pval.q { font-size: 22px; }
+  .c6-board .node-name { font-size: 22px; }
+  .c6-board .pvals { font-size: 16px; }
+  .c6-board .pvals .tag { font-size: 14px; }
+  .c6-fig { margin-left: -8px; margin-right: -8px; padding: 6px 4px; }
+}
+@media (max-width: 480px) {
+  .c6-unit { min-width: 76px; }
+  .c6-choice span { min-width: 0; width: 100%; }
+  .c6-choice select { max-width: none; }
+  .c6-step { padding: 4px 12px 10px; }
+  .c6-review-body { padding: 0 12px 14px; }
+}

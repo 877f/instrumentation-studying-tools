@@ -28,7 +28,8 @@ export function checkProblem(p, where = '') {
 
 /** Question screens stay formula-free: no equals signs or operators between symbols. */
 export function noFormula(text, what) {
-  assert.ok(!/[=×÷∥√^]|\s[+\-−*/]\s|\d\s*[+*/]\s*\d/.test(text || ''), `${what} has a formula: ${text}`);
+  const t = String(text || '').replace(/\b(end|is) \+/g, '');    // polarity choices ("Top end +", "Which end is +") aren't formulas
+  assert.ok(!/[=×÷∥√^]|\s[+\-−*/]\s|\d\s*[+*/]\s*\d/.test(t), `${what} has a formula: ${text}`);
 }
 
 /** The value as shown to 3 figures. */

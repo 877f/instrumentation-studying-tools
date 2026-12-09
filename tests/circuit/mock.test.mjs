@@ -1,10 +1,10 @@
-/* The mock final's screens and the weak-spot tally. */
+/* The weak-spot tally, and the Practice chooser's link to the mock final (now in Chapter 6 Final Prep). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { practiceSheet, categoryOf, stepCategory, tallyWeak, topWeak, kindOfCategory, gradeAll } from '../../static/circuit/js/core/practice.js';
 import { guidedSteps } from '../../static/circuit/js/core/guided.js';
 import { bleederCircuit, bridgeCircuit, seriesParallelCircuit, BOOK_BLEEDER } from '../../static/circuit/js/core/practice-circuits.js';
-import { practicePanel, practiceChooser, fmtTime } from '../../static/circuit/js/views/practice.js';
+import { practicePanel, practiceChooser } from '../../static/circuit/js/views/practice.js';
 
 test('each box belongs to a kind of skill, named in words', () => {
   const { circuit, roles } = bleederCircuit(BOOK_BLEEDER);
@@ -38,46 +38,21 @@ test('the tally keeps misses and rights; the worst come first', () => {
   assert.equal(topWeak(w, 1).length, 1);
 });
 
-const base = { entries: {}, marks: {}, shown: false, peek: false, mode: 'table' };
-
-test('mock final: no hints while working, then a score, the weak spots and a review with the worked solution', () => {
-  const { circuit, roles } = bleederCircuit(BOOK_BLEEDER);
-  const sh = practiceSheet(circuit, { kind: 'bleeder', roles });
-  const M = { kinds: ['sp', 'bleeder', 'bridge'], i: 1, results: [], timed: true, t0: Date.now() - 65e3, done: false, review: null };
-  const working = practicePanel(sh, { ...base, kind: 'bleeder', mock: M });
-  assert.match(working, /Mock final · circuit 2 of 3/);
-  assert.match(working, /id="ptimer"[^>]*>1:0[5-6]</);
-  assert.match(working, /data-act="mock-submit">Submit, next circuit/);
-  for (const no of ['practice-check', 'practice-show', 'practice-mode', 'practice-letter', 'practice-peek', 'practice-tap-add']) {
-    assert.doesNotMatch(working, new RegExp(`data-act="${no}"`), `${no} is hidden during the mock`);
-  }
-  assert.match(practicePanel(sh, { ...base, kind: 'bridge', mock: { ...M, i: 2 } }), /Submit, see my score/);
-
-  const marks = gradeAll(sh, { 'R1:V': '12.7', 'R1:I': '2m' });
-  const results = [{ kind: 'sp', right: 9, total: 10, misses: ['Series-parallel: total current'] },
-    { kind: 'bleeder', right: 1, total: 14, misses: ['Bleeder: load currents', 'Bleeder: the bleeder'], entries: { 'R1:V': '12.7', 'R1:I': '2m' }, marks },
-    { kind: 'bridge', right: 12, total: 12, misses: [] }];
-  const done = { ...M, i: 2, done: true, ms: 754e3, results };
-  const score = practicePanel(sh, { ...base, kind: 'bridge', mock: done });
-  assert.match(score, /<b>22 of 36<\/b> right <span>\(61 %\)<\/span> · 12:34/);
-  assert.match(score, /data-act="mock-review" data-i="1"/);
-  assert.match(score, /What to work on[\s\S]*Bleeder: load currents/);
-  const g = guidedSteps(circuit, sh, 'bleeder');
-  const review = practicePanel(sh, { ...base, kind: 'bleeder', entries: results[1].entries, marks, shown: true, mock: { ...done, review: 1 } }, g);
-  assert.match(review, /review 2 of 3/);
-  assert.match(review, /class="pcell right"><input class="pt-in" data-pkey="R1:V"/);
-  assert.match(review, /class="pcell wrong"><input class="pt-in" data-pkey="R1:I"/);
-  assert.match(review, /<small class="pans">1\.06 mA<\/small>/);
-  assert.match(review, /Worked solution[\s\S]*R<sub>a<\/sub> = R3 × RL2/);
-  assert.equal(fmtTime(754e3), '12:34');
-});
-
-test('the chooser offers the mock final and lists weak spots with a way to practise each', () => {
+test('the chooser links to the mock final in Chapter 6 Final Prep and lists weak spots with a way to practise each', () => {
   const html = practiceChooser({ bookDone: true, boardEmpty: false,
     weak: [{ cat: 'Bleeder: load currents', miss: 3, right: 1, kind: 'bleeder' }, { cat: 'Bridge: the load (Thevenin)', miss: 2, right: 0, kind: 'bridge' }] });
-  assert.match(html, /data-act-dlg="mock"/);
-  assert.match(html, /id="mockTimed"/);
+  assert.match(html, /<a class="pchoice" href="\/resources#\/ch6"><b>Mock final<\/b>/);
+  assert.doesNotMatch(html, /data-act-dlg="mock"|id="mockTimed"|data-act="mock-/, 'the bench has no mock final of its own');
   assert.match(html, /Bleeder: load currents <small>missed 3, right 1<\/small>/);
   assert.match(html, /data-practice-kind="bridge" data-weak="1" data-load="1"/);
   assert.doesNotMatch(practiceChooser({ bookDone: true, boardEmpty: false }), /Weak spots/);
+});
+
+test('a practice panel never shows the old mock final, even with a mock left over from an old save', () => {
+  const { circuit, roles } = bleederCircuit(BOOK_BLEEDER);
+  const sh = practiceSheet(circuit, { kind: 'bleeder', roles });
+  const html = practicePanel(sh, { entries: {}, marks: {}, shown: false, peek: false, mode: 'table', kind: 'bleeder',
+    mock: { kinds: ['sp'], i: 0, results: [], timed: true, t0: 0, done: false, review: null } });
+  assert.doesNotMatch(html, /Mock final|data-act="mock-/);
+  assert.match(html, /data-act="practice-check"/, 'the normal table with Check');
 });

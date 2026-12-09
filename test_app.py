@@ -138,6 +138,13 @@ def api_tests():
         check(r.status_code == 301 and r.headers["Location"].endswith(new), f"{old} moves permanently to {new}")
     r = c.get("/study")
     check(r.status_code == 302 and r.headers["Location"].endswith("/resources#/study"), "/study goes to the study guides in the folder")
+    for url in ("/tools/ch6-final", "/tools/ch6-final/"):
+        r = c.get(url)
+        check(r.status_code == 302 and r.headers["Location"].endswith("/resources#/ch6"), f"{url} opens Chapter 6 Final Prep")
+    page = c.get("/resources").get_data(as_text=True)
+    check(page.index('src="/static/ch6/js/main.js"') < page.index('src="/static/app.js"'), "the Chapter 6 module loads before app.js")
+    for f in ("/static/ch6/js/main.js", "/static/ch6/ch6.css", "/static/ch6/js/core/verify.js"):
+        check(c.get(f).status_code == 200, f"{f} is served")
     js = c.get("/static/app.js").get_data(as_text=True)
     check("Learning Resources" in js and "Old assignments" not in js, "the folder is called Learning Resources")
     check(c.get("/static/app.js").status_code == 200 and c.get("/static/app.css").status_code == 200, "static files")

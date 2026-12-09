@@ -66,7 +66,6 @@ export function practicePanel(sheet, P, guide = null) {
     ? '<p class="help small pcover">The meter and Show values are uncovered. <button class="link" data-act="practice-cover">Cover them again</button></p>'
     : '<p class="help small pcover">The meter, Show values and part details are covered so they don\'t give the answers away. <button class="link" data-act="practice-peek">Let me measure</button></p>';
 
-  if (P.mock) return mockPanel(sheet, P, guide, { ask, body: `${sp}${table}${totals}${nodes}${thev}`, work, status });
   const modes = `<div class="seg pmodes" role="group" aria-label="How to practice">${[['table', 'Table'], ['guided', 'Step by step']].map(([m, t]) =>
     `<button class="${(P.mode || 'table') === m ? 'on' : ''}" data-act="practice-mode" data-mode="${m}" aria-pressed="${(P.mode || 'table') === m}">${t}</button>`).join('')}</div>`;
   if (P.mode === 'guided') {
@@ -83,46 +82,6 @@ export function practicePanel(sheet, P, guide = null) {
       ${P.shown ? '<button class="btn" data-act="practice-hide">Hide answers</button>' : '<button class="btn" data-act="practice-show">Show answers</button>'}
       ${P.kind !== 'board' ? '<button class="btn" data-act="practice-new">New circuit</button>' : ''}
     </div>${peek}`;
-}
-
-export const fmtTime = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
-
-/** The mock final: three circuits, no hints, then a score, the weak spots it showed, and worked solutions. */
-function mockPanel(sheet, P, guide, { ask, body, work, status }) {
-  const M = P.mock;
-  const n = M.kinds.length;
-  const end = '<button class="close" data-act="practice-end" aria-label="End practice" title="End practice">×</button>';
-  const timer = M.timed && !M.done ? `<span class="ptimer" id="ptimer" aria-label="Time so far">${fmtTime(Date.now() - M.t0)}</span>` : '';
-  if (M.done && M.review === null) {
-    const right = M.results.reduce((t, r) => t + r.right, 0), total = M.results.reduce((t, r) => t + r.total, 0);
-    const misses = {};
-    for (const r of M.results) for (const c of r.misses) misses[c] = (misses[c] || 0) + 1;
-    const worst = Object.entries(misses).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    return `<div class="card-head"><span class="label">Mock final</span>${end}<h2>Your score</h2></div>
-      <p class="pbig"><b>${right} of ${total}</b> right <span>(${Math.round(right / Math.max(1, total) * 100)} %)</span>${M.timed ? ` · ${fmtTime(M.ms)}` : ''}</p>
-      <ol class="presults">${M.results.map((r, i) => `<li><span><b>${esc(KIND_TITLE[r.kind])}</b> ${r.right} of ${r.total}</span>
-        <button class="btn" data-act="mock-review" data-i="${i}">Review</button></li>`).join('')}</ol>
-      ${worst.length ? `<div class="pt-group"><h3 class="label">What to work on</h3><ul class="pweak">${worst.map(([c, k]) =>
-        `<li>${sub(c)} <small>${k} box${k > 1 ? "es" : ""} missed</small></li>`).join('')}</ul><p class="help small">These are added to your Weak spots in the Practice menu.</p></div>`
-        : '<p class="help">Nothing missed. Nice work.</p>'}
-      <div class="row-btns"><button class="btn primary" data-act="mock-start" data-timed="${M.timed ? 1 : 0}">New mock final</button>
-        <button class="btn" data-act="practice-end">Done</button></div>`;
-  }
-  if (M.done) {
-    const steps = guide && guide.ok ? `<div class="pt-group"><h3 class="label">Worked solution</h3><ol class="pworked">${
-      guide.steps.map((s) => `<li>${sub(s.show)}</li>`).join('')}</ol></div>` : '';
-    return `<div class="card-head"><span class="label">Mock final · review ${M.review + 1} of ${n}</span>${end}<h2>${esc(KIND_TITLE[P.kind])}</h2></div>
-      <p class="help">Your answers, marked, with the right answer under each box.</p>${body}${status}${steps}
-      <div class="row-btns"><button class="btn primary" data-act="mock-score">Back to my score</button></div>
-      <p class="help small pcover">${P.peek ? 'The meter is uncovered. <button class="link" data-act="practice-cover">Cover it again</button>'
-        : 'Want to check it on the meter? <button class="link" data-act="practice-peek">Let me measure</button>'}</p>`;
-  }
-  return `<div class="card-head"><span class="label">Mock final · circuit ${M.i + 1} of ${n}</span>${timer}${end}<h2>${esc(KIND_TITLE[P.kind])}</h2></div>
-    <p class="help">${ask} No hints and no marks until you submit.</p>${body}${work}
-    <div class="row-btns pbtns">
-      <button class="btn primary" data-act="mock-submit">${M.i + 1 < n ? 'Submit, next circuit' : 'Submit, see my score'}</button>
-      <button class="btn" data-act="practice-work" title="Tests your numbers against each other without using the answers">Check my work</button>
-    </div><p class="help small pcover">The meter and values stay covered during the mock final.</p>`;
 }
 
 /** Step by step: progress, the last few steps done (with their working), and the current question. */
@@ -201,9 +160,8 @@ export function practiceChooser({ bookDone, boardEmpty, weak = [] }) {
   return `<form method="dialog" class="pdlg">
     <div class="card-head"><span class="label">Practice for the final</span><h2>Find every resistor's voltage and current</h2></div>
     <p class="help">All the resistances are given. The meter and values are covered while you work; Check marks your table.</p>
-    <div class="pmock"><button class="pchoice" data-act-dlg="mock"><b>Mock final</b><span>One of each: series-parallel, bleeder, bridge.
-      No hints; a score and worked solutions at the end.</span></button>
-      <label class="ptime"><input type="checkbox" id="mockTimed"> Time me</label></div>
+    <div class="pmock"><a class="pchoice" href="/resources#/ch6"><b>Mock final</b><span>It has moved to Chapter 6 Final Prep in Learning Resources.
+      You pick the number of questions, a time limit and the topics; a score by topic and worked solutions at the end.</span></a></div>
     ${weak.length ? `<div class="pt-group"><h3 class="label">Weak spots</h3><ul class="pweak">${weak.map((w) => `<li><span>${sub(w.cat)} <small>missed ${w.miss}, right ${w.right}</small></span>${
       w.kind ? `<button class="btn" data-practice-kind="${w.kind}" data-weak="1"${w.kind === 'bridge' ? ` data-load="${/Thevenin|load/.test(w.cat) ? 1 : 0}"` : ''}>Practice this</button>` : ''}</li>`).join('')}</ul>
       <button class="link small" data-act-dlg="weak-reset">Clear weak spots</button></div>` : ''}
