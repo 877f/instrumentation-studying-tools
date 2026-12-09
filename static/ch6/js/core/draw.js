@@ -227,3 +227,22 @@ export function dividerCircuit({ VS, chain, loads }) {
   for (let i = n - 1; i >= 0; i--) { w(prev, `JR${i}.j`); prev = `JR${i}.j`; }
   return c;
 }
+
+/* ---------------------------------------------------------------- 6-4 voltmeter loading
+   A two-resistor divider (R1 over R2, midpoint A) with the voltmeter drawn as its internal resistance R_M, across
+   R2 (A to ground) or across R1 (the top to A). R_M sits to the right, wired to the same two points. */
+export function meterDividerCircuit({ VS, R1, R2, across = 'R2', RM }) {
+  const { c, add, w, R, V } = board();
+  V('VS', 100, 240, 0, VS);
+  R('R1', 280, 140, 1, R1);
+  add('junction', 280, 220, 0, { name: 'A' }, { id: 'JA' });
+  R('R2', 280, 300, 1, R2);
+  add('junction', 280, 380, 0, {}, { id: 'JC' });
+  add('junction', 100, 380, 0, {}, { id: 'JG' });
+  add('ground', 100, 420, 0, {}, { id: 'GND1' });
+  w('VS.p', 'R1.a', 'vh'); w('R1.b', 'JA.j'); w('JA.j', 'R2.a'); w('R2.b', 'JC.j');
+  w('VS.n', 'JG.j'); w('JG.j', 'JC.j'); w('GND1.g', 'JG.j');
+  if (across === 'R2') { R('RM', 440, 300, 1, RM); w('JA.j', 'RM.a', 'hv'); w('RM.b', 'JC.j', 'vh'); }
+  else { add('junction', 280, 60, 0, {}, { id: 'JT' }); w('JT.j', 'R1.a'); R('RM', 440, 140, 1, RM); w('JT.j', 'RM.a', 'hv'); w('RM.b', 'JA.j', 'vh'); }
+  return c;
+}

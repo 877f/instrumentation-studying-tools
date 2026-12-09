@@ -97,7 +97,7 @@ export function questionHTML(problem) {
   return `<p class="qtext c6-task">${sub(problem.task)}</p>
     <figure class="c6-fig">${schematicSVG(problem.circuit, { label: describe(problem.circuit) })}</figure>
     ${problem.givens && problem.givens.length ? `<ul class="c6-givens">${problem.givens.map((g) =>
-      `<li><span>${sub(g.label)}</span> <b class="mono">${esc(g.text)}</b></li>`).join('')}</ul>` : ''}`;
+      `<li><span>${sub(g.label)}:</span> <b class="mono">${esc(g.text)}</b></li>`).join('')}</ul>` : ''}`;
 }
 
 /** The worked solution: every step, every intermediate value, with the formula and units. */
