@@ -174,9 +174,11 @@ button { -webkit-tap-highlight-color: transparent; }
 .brand svg { width: 30px; height: 30px; flex: none; }
 @media (max-width: 520px) { .brand span { display: none; } }
 
+/* "Made by Cannon": a riveted nameplate at the very bottom of the page, in the flow, so it never covers anything */
+.site-foot { display: flex; justify-content: center; padding: clamp(36px, 5vw, 60px) 16px calc(22px + env(safe-area-inset-bottom)); }
 .credit {
-  position: fixed; left: calc(12px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 10;
-  padding: 5px 17px 4px; border-radius: 3px; pointer-events: none;
+  position: relative; display: inline-block;
+  padding: 5px 17px 4px; border-radius: 3px;
   background:
     repeating-linear-gradient(90deg, rgba(255, 255, 255, .07) 0 1px, rgba(0, 0, 0, .025) 1px 3px),
     linear-gradient(180deg, #eef0f1, #c4cacf 58%, #d9dee2);
@@ -188,10 +190,6 @@ button { -webkit-tap-highlight-color: transparent; }
   background: radial-gradient(circle at 35% 35%, #fff, #8f979d 62%, #5b636b); }
 .credit::before { left: 6px; }
 .credit::after { right: 6px; }
-/* the smaller tag riveted above the main plate */
-.credit.tag { bottom: calc(38px + env(safe-area-inset-bottom)); padding: 4px 14px 3px; font-size: 9px; letter-spacing: .22em; }
-.credit.tag::before { left: 5px; }
-.credit.tag::after { right: 5px; }
 
 /* loading */
 .loading { display: grid; place-items: center; gap: 18px; padding: 22vh 0 0; text-align: center; }

@@ -143,6 +143,10 @@ def api_tests():
         check(r.status_code == 302 and r.headers["Location"].endswith("/resources#/ch6"), f"{url} opens Chapter 6 Final Prep")
     page = c.get("/resources").get_data(as_text=True)
     check(page.index('src="/static/ch6/js/main.js"') < page.index('src="/static/app.js"'), "the Chapter 6 module loads before app.js")
+    for url in ("/resources", "/tools/circuit"):
+        html = c.get(url).get_data(as_text=True)
+        check("Designed by Jay" not in html and '<footer class="site-foot"><span class="credit">Made by Cannon</span></footer>' in html,
+              f"{url}: only Made by Cannon, as a nameplate at the bottom of the page")
     for f in ("/static/ch6/js/main.js", "/static/ch6/ch6.css", "/static/ch6/js/core/verify.js"):
         check(c.get(f).status_code == 200, f"{f} is served")
     js = c.get("/static/app.js").get_data(as_text=True)
