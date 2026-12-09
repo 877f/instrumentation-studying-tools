@@ -1,13 +1,14 @@
 /* Chapter 6 Final Prep: the screens. Part of Learning Resources (static/index.html, app.js), loaded as a module
    before app.js so its routes are in place for the first render. It uses app.js's page helpers (app, $, rail,
-   verdictHTML, lamp, go, scrollToEl) and instruments.js (meterSVG, animateInstruments) at call time only.
-   Routes: #/ch6 · #/ch6-practice/<topic or all> · #/ch6-mock/<question> · #/ch6-results
+   verdictHTML, lamp, go, scrollToEl) and instruments.js (animateInstruments) at call time only.
+   Routes: #/ch6 (#/ch6/mock jumps to the mock final setup) · #/ch6-practice/<topic or all> · #/ch6-mock/<question> · #/ch6-results
    Formulas appear only in worked solutions (after Check, and on the results screen), never on a question. */
 
 import { TOPICS, topicById, topicTitle, makeProblem } from './core/topics.js';
 import { gradeAsk } from './core/grade.js';
 import { planMock, scoreMock, retryTopics, addHistory, cleanConfig, clock, MOCK_DEFAULTS, MAX_QUESTIONS } from './core/mock.js';
 import { esc, sub, questionHTML, asksHTML, solutionHTML, readResponses } from './views/question.js';
+import { panelHTML } from './views/bargraph.js';
 
 const KEY = { mock: 'inn.ch6.mock.v1', history: 'inn.ch6.mocks.v1', setup: 'inn.ch6.mockSetup.v1' };
 const store = {
@@ -24,24 +25,30 @@ const S = {
 const onTopics = () => TOPICS.filter((t) => t.on).map((t) => t.id);
 const history = () => { const h = store.get(KEY.history); return Array.isArray(h) ? h : []; };
 
-/* ------------------------------------------------------------ the card in Learning Resources */
+/* ------------------------------------------------------------ the feature panel at the top of Learning Resources */
 
-function card() {
-  const last = history()[0];
-  return `<a class="bay c6-bay" href="#/ch6"><div class="bezel">${meterSVG({ key: 'ch6', value: last ? last.pct : 0, max: 100, legend: 'LAST MOCK',
-    tag: 'CH 6', readout: last ? `${last.pct}%` : 'NO MOCK YET', label: last ? `Last mock final: ${last.pct}%` : 'No mock final yet' })}</div>
-    <div class="bay-body"><div class="label">Final prep · Floyd chapter 6</div>
-      <h2 class="bay-title">Chapter 6 Final Prep</h2>
-      <p class="bay-meta">Series-parallel circuits: fresh problems with worked solutions, and a timed mock final.</p>
-      <span class="bay-go">${S.mock && !S.mock.done ? 'Resume your mock final' : 'Start practicing'}</span></div></a>`;
+/** Full width and bigger than the other cards: what it is, two ways in, and the LED bar graph of your mock results. */
+function feature() {
+  const live = S.mock && !S.mock.done;
+  return `<section class="c6-feature" aria-labelledby="c6FeatTitle">
+    <div class="c6-feature-text">
+      <div class="label">Final prep · Floyd chapter 6</div>
+      <h2 class="c6-feature-title" id="c6FeatTitle"><a href="#/ch6">Chapter 6 Final Prep</a></h2>
+      <p class="c6-feature-lede">Series-parallel circuits, Thevenin, superposition, loaded dividers and bridges. Fresh problems with full worked solutions, and a timed mock final.</p>
+      <div class="c6-feature-go">
+        ${live ? `<a class="btn primary" href="#/ch6-mock/${S.mock.idx || 0}">Resume your mock final</a>` : '<a class="btn primary" href="#/ch6">Practice problems</a>'}
+        <a class="btn" href="#/ch6/mock">${live ? 'New mock final' : 'Mock final'}</a>
+      </div>
+    </div>
+    <a class="bezel c6-feature-inst" href="#/ch6" aria-label="Open Chapter 6 Final Prep">${panelHTML(history(), TOPICS.filter((t) => t.on))}</a>
+  </section>`;
 }
 
 /* ------------------------------------------------------------ home */
 
-function homeView() {
+function homeView(arg) {
   const setup = cleanConfig(store.get(KEY.setup) || MOCK_DEFAULTS);
   const h = history();
-  const last = h[0];
   const live = S.mock && !S.mock.done;
   const topicBtn = (t) => `<button class="face level c6-topic" data-pick="${esc(t.id)}">
       <span class="bubble" aria-hidden="true"><b>${esc(t.id.split('-')[0])}</b><i>${esc(t.id.split('-')[1])}</i></span>
@@ -52,8 +59,7 @@ function homeView() {
     <header class="page-head"><div class="label">Final prep · Floyd chapter 6</div><h1>Chapter 6 Final Prep</h1>
       <p class="lede">Series-parallel circuits. Every problem is new, checked against the circuit simulator, and comes with a full worked solution.</p></header>
     <div class="mod-grid">
-      <div class="bezel">${meterSVG({ key: 'ch6', value: last ? last.pct : 0, max: 100, legend: 'LAST MOCK', tag: 'CH 6',
-        readout: last ? `${last.pct}%` : 'NO MOCK YET', label: last ? `Last mock final: ${last.pct}%` : 'No mock final yet' })}</div>
+      <div class="bezel c6-side-inst">${panelHTML(h, TOPICS.filter((t) => t.on))}</div>
       <div>
         ${live ? `<div class="resume">${lamp('amber', 'blink')}<div class="resume-text"><b>Mock final in progress</b>
           <span>${S.mock.items.length} questions${S.mock.deadline ? ` · ${clock(S.mock.deadline - Date.now())} left` : ' · no timer'}</span></div>
@@ -66,7 +72,7 @@ function homeView() {
           ${TOPICS.filter((t) => t.on).map(topicBtn).join('')}
           ${TOPICS.filter((t) => !t.on).map(topicBtn).join('')}
         </div>
-        <h2 class="label c6-h">Mock final</h2>
+        <h2 class="label c6-h" id="c6MockHead">Mock final</h2>
         <form class="face form c6-setup" id="c6Setup">
           <div class="field"><label class="label" for="c6Count">Questions</label>
             <div class="setting"><input id="c6Count" type="number" inputmode="numeric" min="1" max="${MAX_QUESTIONS}" value="${setup.count}"><span>1 to ${MAX_QUESTIONS}</span></div></div>
@@ -98,6 +104,7 @@ function homeView() {
     startMock(cleanConfig({ count: $('c6Count').value, timed: $('c6Timed').checked, minutes: $('c6Min').value, topics }));
   };
   animateInstruments(app);
+  if (arg === 'mock') $('c6MockHead').scrollIntoView({ block: 'start' });
 }
 
 /* ------------------------------------------------------------ problem generator */
@@ -328,9 +335,9 @@ function resultsView() {
 }
 
 window.CH6_ROUTES = {
-  ch6: () => homeView(),
+  ch6: (arg) => homeView(arg),
   'ch6-practice': (arg) => practiceView(arg),
   'ch6-mock': (arg) => mockView(arg),
   'ch6-results': () => resultsView(),
 };
-window.CH6_CARD = card;
+window.CH6_FEATURE = feature;

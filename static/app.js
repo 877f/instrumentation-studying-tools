@@ -185,7 +185,8 @@ async function homeView(token) {
       <p class="lede">Final prep, worksheets, formula drills, problem sets and study guides. Circuit Bench is the front page.</p>
     </header>
     ${resumeBanner()}
-    <section class="bays" aria-label="Learning Resources">${window.CH6_CARD ? window.CH6_CARD() : ''}${chapters.map((c) =>
+    ${window.CH6_FEATURE ? window.CH6_FEATURE() : ''}
+    <section class="bays" aria-label="Learning Resources">${chapters.map((c) =>
       (c.type === 'formula' ? formulaCard(c) : c.type === 'problems' ? problemCard(c)
         : c.type === 'study' ? studyCard(c) : chapterBay(c))).join('')}</section>
     <p class="fine">${canSave ? 'Chapter progress is saved in this browser. Formula drills and problem sets reset when you close the page.'
