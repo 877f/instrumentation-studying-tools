@@ -2,12 +2,18 @@
    (marked off by default) but is left out of "All mixed" and isn't ticked for a mock final unless you tick it.
    `weight` is how often the mock final picks it. 6-7 (maximum power transfer) is left out on purpose. */
 
+import * as seriesparallel from './gen/seriesparallel.js';
+import * as bleeder from './gen/bleeder.js';
+import * as bridge from './gen/bridge.js';
 import * as superposition from './gen/superposition.js';
 import * as thevenin from './gen/thevenin.js';
 import { verify } from './verify.js';
 import { newSeed } from './num.js';
 
 export const TOPICS = [
+  { id: '6-2', title: 'Series-parallel analysis', blurb: 'R_T, I_T, drops and branch currents, and the missing resistor.', on: true, weight: 2, gen: seriesparallel },
+  { id: '6-3', title: 'Loaded voltage dividers', blurb: 'Output with and without the load, bleeder and load currents. One or two taps.', on: true, weight: 2, gen: bleeder },
+  { id: '6-5', title: 'Wheatstone bridge', blurb: 'Balanced: find the unknown arm. Unbalanced: V_A, V_B and the output.', on: true, weight: 1, gen: bridge },
   { id: '6-6', title: 'Thevenin’s theorem', blurb: 'V_TH, R_TH, then the load. Includes an unbalanced bridge.', on: true, weight: 2, gen: thevenin },
   { id: '6-8', title: 'Superposition', blurb: 'Two sources: each resistor’s current, direction and voltage.', on: true, weight: 2, gen: superposition },
 ];

@@ -130,3 +130,100 @@ export function equivalentCircuit({ VTH, RTH, RL }) {
   w('VTH.p', 'RTH.a', 'vh'); w('RTH.b', 'JA.j'); w('JA.j', 'RL.a'); w('RL.b', 'JB.j'); w('VTH.n', 'JB.j', 'vh');
   return c;
 }
+
+/* ---------------------------------------------------------------- 6-2 series-parallel shapes
+   The supply VS sits on the left (+ at y 160, − at y 240); the top rail is y 120 and the bottom rail y 300, with
+   ground under VS. Resistor values come in part order (R1, R2, …). */
+function spBase() {
+  const b = board();
+  b.V('VS', 100, 200, 0, 0);
+  b.add('junction', 100, 300, 0, {}, { id: 'JG' });
+  b.add('ground', 100, 340, 0, {}, { id: 'GND1' });
+  b.w('VS.n', 'JG.j'); b.w('GND1.g', 'JG.j');
+  return b;
+}
+export const SP_SHAPES = {
+  // R1 + (R2 ∥ R3)
+  pair(b) {
+    b.R('R1', 200, 120, 0); b.add('junction', 300, 120, 0, {}, { id: 'J1' });
+    b.R('R2', 300, 200, 1); b.R('R3', 460, 200, 1); b.add('junction', 300, 300, 0, {}, { id: 'J2' });
+    b.w('VS.p', 'R1.a', 'vh'); b.w('R1.b', 'J1.j'); b.w('J1.j', 'R2.a'); b.w('J1.j', 'R3.a', 'hv');
+    b.w('R2.b', 'J2.j'); b.w('R3.b', 'J2.j', 'vh'); b.w('JG.j', 'J2.j');
+  },
+  // R1 + (R2 ∥ R3) + R4, with R4 on the way back
+  sandwich(b) {
+    b.R('R1', 200, 120, 0); b.add('junction', 300, 120, 0, {}, { id: 'J1' });
+    b.R('R2', 300, 200, 1); b.R('R3', 460, 200, 1); b.add('junction', 300, 300, 0, {}, { id: 'J2' });
+    b.R('R4', 200, 300, 0);
+    b.w('VS.p', 'R1.a', 'vh'); b.w('R1.b', 'J1.j'); b.w('J1.j', 'R2.a'); b.w('J1.j', 'R3.a', 'hv');
+    b.w('R2.b', 'J2.j'); b.w('R3.b', 'J2.j', 'vh'); b.w('JG.j', 'R4.a'); b.w('R4.b', 'J2.j');
+  },
+  // R1 + (R2 ∥ (R3 + R4))
+  ladder(b) {
+    b.R('R1', 200, 120, 0); b.add('junction', 300, 120, 0, {}, { id: 'J1' });
+    b.R('R2', 300, 200, 1); b.R('R3', 400, 120, 0); b.R('R4', 500, 200, 1); b.add('junction', 300, 300, 0, {}, { id: 'J2' });
+    b.w('VS.p', 'R1.a', 'vh'); b.w('R1.b', 'J1.j'); b.w('J1.j', 'R2.a'); b.w('J1.j', 'R3.a'); b.w('R3.b', 'R4.a', 'hv');
+    b.w('R2.b', 'J2.j'); b.w('R4.b', 'J2.j', 'vh'); b.w('JG.j', 'J2.j');
+  },
+  // (R1 ∥ R2) + (R3 ∥ R4)
+  pairs(b) {
+    b.add('junction', 180, 120, 0, {}, { id: 'J1' });
+    b.R('R1', 260, 120, 0); b.R('R2', 260, 40, 0); b.add('junction', 340, 120, 0, {}, { id: 'J2' });
+    b.add('junction', 420, 120, 0, {}, { id: 'J3' });
+    b.R('R3', 420, 200, 1); b.R('R4', 580, 200, 1); b.add('junction', 420, 300, 0, {}, { id: 'J4' });
+    b.w('VS.p', 'J1.j', 'vh'); b.w('J1.j', 'R1.a'); b.w('J1.j', 'R2.a', 'vh'); b.w('R1.b', 'J2.j'); b.w('R2.b', 'J2.j', 'hv');
+    b.w('J2.j', 'J3.j'); b.w('J3.j', 'R3.a'); b.w('J3.j', 'R4.a', 'hv');
+    b.w('R3.b', 'J4.j'); b.w('R4.b', 'J4.j', 'vh'); b.w('JG.j', 'J4.j');
+  },
+};
+
+/** spec { shape, VS, R: [R1 …], unknown?: 'R1' } → circuit. The unknown resistor carries its key (for the solver) but
+    is drawn with "?". */
+export function seriesParallelCircuit({ shape, VS, R, unknown = null }) {
+  const b = spBase();
+  b.c.components.find((x) => x.id === 'VS').params.V = VS;
+  const RR = b.R;
+  b.R = (id, x, y, rot) => RR(id, x, y, rot, R[Number(id.slice(1)) - 1]);
+  SP_SHAPES[shape](b);
+  if (unknown) comp(b.c, unknown).unknown = true;
+  return b.c;
+}
+
+/* ---------------------------------------------------------------- 6-3 loaded dividers
+   The divider chain runs down at x 280 from the supply's +; each tap (A, B) has its load to the right, and the last
+   chain resistor is the bleeder. One tap: R1, A, R2 (bleeder), load RL. Two taps (Floyd Fig. 6-28): R1, A, R2, B,
+   R3 (bleeder), loads RL1 at A and RL2 at B. */
+export function dividerCircuit({ VS, chain, loads }) {
+  const { c, add, w, R, V } = board();
+  const n = chain.length - 1;                 // taps
+  const rail = 260 + 160 * n;
+  V('VS', 100, Math.round((100 + rail) / 2 / 20) * 20, 0, VS);
+  add('junction', 100, rail, 0, {}, { id: 'JG' });
+  add('ground', 100, rail + 40, 0, {}, { id: 'GND1' });
+  w('VS.n', 'JG.j'); w('GND1.g', 'JG.j');
+  let above = null, left = 'JG.j';
+  chain.forEach((val, i) => {
+    const id = `R${i + 1}`;
+    R(id, 280, 140 + 160 * i, 1, val);
+    if (i === 0) w('VS.p', `${id}.a`, 'vh'); else w(above, `${id}.a`);
+    if (i < n) {
+      const name = 'AB'[i];
+      add('junction', 280, 220 + 160 * i, 0, { name }, { id: `J${name}` });
+      w(`${id}.b`, `J${name}.j`);
+      above = `J${name}.j`;
+      const lid = n === 1 ? 'RL' : `RL${i + 1}`, x = 280 + 160 * (n - i);
+      R(lid, x, 220 + 160 * i + 120, 1, loads[i]);
+      w(`J${name}.j`, `${lid}.a`, 'hv');
+      add('junction', x, rail, 0, {}, { id: `JR${i}` });
+      w(`${lid}.b`, `JR${i}.j`);
+    } else {
+      add('junction', 280, rail, 0, {}, { id: 'JC' });
+      w(`${id}.b`, 'JC.j');
+    }
+  });
+  // the bottom rail, left to right: ground, the chain, then the loads (furthest tap first)
+  w('JG.j', 'JC.j');
+  let prev = 'JC.j';
+  for (let i = n - 1; i >= 0; i--) { w(prev, `JR${i}.j`); prev = `JR${i}.j`; }
+  return c;
+}

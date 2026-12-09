@@ -66,6 +66,11 @@ export function measure(circuit, p) {
     case 'Vnode': return Math.abs(run(c).voltage(p.term));
     case 'Vab': { const r = run(c); return Math.abs(r.voltage(p.a, p.b)); }
     case 'higher': { const r = run(c); return r.voltage(p.a, p.b) > 0 ? p.names[0] : p.names[1]; }
+    case 'balanced': {
+      const r = run(c);
+      const vs = Math.max(...c.components.filter((x) => x.type === 'vsource').map((x) => Math.abs(x.params.V)));
+      return Math.abs(r.voltage(p.a, p.b)) < 1e-9 * vs;
+    }
     case 'IT': return Math.abs(run(c).components[p.src].i);
     case 'RT': { const r = run(c); return Math.abs(comp(c, p.src).params.V / r.components[p.src].i); }
     case 'Rab': return resistanceBetween(c, p.a, p.b);
