@@ -186,8 +186,7 @@ function theveninSteps(circuit, sheet, opts) {
   const br = findBridge({ ...circuit, components: circuit.components.filter((c) => c.id !== sheet.load) }, { registry: opts.registry || defaultRegistry });
   if (!br) return { ok: false, message: "Step by step needs the four arms of a bridge. Use the table for this one." };
   const ro = br.roles;
-  const R = (id) => sheet.parts.find((p) => p.id === id).R;
-  const [R1, R2, R3, R4] = [R(ro.R1), R(ro.R2), R(ro.R3), R(ro.R4)];
+  const [R1, R2, R3, R4] = [br.R.R1, br.R.R2, br.R.R3, br.R.R4];      // a pot arm's piece of track in use, too
   const L = sheet.load, RL = sheet.parts.find((p) => p.id === L).R;
   const V = sheet.supply.V;
   const VA0 = V * R2 / (R1 + R2), VB0 = V * R4 / (R3 + R4), Vth = VA0 - VB0;

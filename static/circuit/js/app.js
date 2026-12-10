@@ -2026,7 +2026,10 @@ function act(name, el) {
       pushUndo();
       part.params.R = Number(v.toPrecision(6));
       afterChange();
-      toast(`${el.dataset.id} set to ${formatEng(v, 'Ω')}. The bridge is balanced: the output reads 0 V.`);
+      // say "balanced" only when the solved board agrees
+      const now = analyzeBridge(S.circuit, measureNow().base, { registry });
+      toast(`${el.dataset.id} set to ${formatEng(v, 'Ω')}. ${now && now.balanced ? 'The bridge is balanced: the output reads 0 V.'
+        : 'The output still isn’t 0 V: something else on the board is changing the bridge.'}`);
       return;
     }
     case 'req-show': {

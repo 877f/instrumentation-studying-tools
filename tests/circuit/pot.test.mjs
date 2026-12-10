@@ -128,3 +128,24 @@ test('how it is used: divider, rheostat with b tied, rheostat with an open end',
   assert.deepEqual([q.mode, q.end, q.tied], ['rheostat', 'b', false]);
   close(q.Reff, 800);                                   // w to b is the other 80 %
 });
+
+test('both ends wired, wiper open: still a divider, flagged wiperOpen; the current doesn’t follow the wiper', async () => {
+  const { potUse } = await import('../../static/circuit/js/core/pots.js');
+  const I = [0.1, 0.9].map((pos) => {
+    const b = builder();
+    b.V('top', 'gnd', 12);
+    b.R('top', 'x', 1000);
+    pot(b, 'x', null, 'gnd', { R: 2000, pos });
+    const u = potUse(b.circuit, b.solve());
+    assert.equal(u.mode, 'divider');
+    assert.equal(u.wiperOpen, true);
+    return b.solve().components.R1.i;
+  });
+  close(I[0], 12 / 3000);
+  close(I[1], I[0]);
+  const d = builder();                                  // a 1 MΩ on the wiper: not open
+  d.V('top', 'gnd', 12);
+  pot(d, 'top', 'out', 'gnd', { R: 10000, pos: 0.3 });
+  d.R('out', 'gnd', 1e6);
+  assert.equal(potUse(d.circuit, d.solve()).wiperOpen, false);
+});

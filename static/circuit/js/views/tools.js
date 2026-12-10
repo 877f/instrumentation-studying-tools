@@ -373,6 +373,10 @@ export function potPanel(ctx, a) {
       h += eqHTML([[{ q: 'v', t: 'V_wb' }, ' = ', { q: 'v', t: 'V_ab' }, ' × ', { q: 'r', t: 'R_wb' }, ' ÷ ', { q: 'r', t: 'R' }],
         ['  = ', tv('v', a.Vab, 'V'), ' × ', tv('r', a.Rwb, 'Ω'), ' ÷ ', tv('r', a.R, 'Ω'), ' = ', tv('v', a.formula, 'V')]]);
     }
+    if (a.wiperOpen) {
+      h += `<p class="help small"><b>Nothing is wired to the wiper.</b> The current runs the whole track, a fixed ${esc(f3(a.R, 'Ω'))} from end to end,
+        so moving the wiper changes only the voltage at the wiper. Every current and every other voltage on the board stays the same.</p>`;
+    }
     if (row.open && a.loaded) {
       h += `<p class="help small">Something on the wiper draws current, so the output is ${esc(f3(a.Vwb, 'V'))} instead of the unloaded
         ${esc(f3(a.formula, 'V'))}. The Thevenin card shows why.</p>`;

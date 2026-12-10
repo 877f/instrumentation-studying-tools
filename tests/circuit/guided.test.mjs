@@ -130,3 +130,23 @@ test('the card in step-by-step mode: progress, done steps with working, the ques
   assert.match(practicePanel(sheet, { ...P, guide: { ...P.guide, cur: { state: 'right', draft: '10.7k' } } }, g), /class="pshow">R<sub>c<\/sub> = /);
   assert.match(practicePanel(sheet, { ...P, guide: { at: 13, done: {} } }, g), /Done: every voltage and current is in the table/);
 });
+
+test('step by step, a bridge whose R4 is a pot (rheostat): V_th follows the wiper and matches the solver', async () => {
+  const { thevenin } = await import('../../static/circuit/js/core/thevenin.js');
+  const seen = [];
+  for (const pos of [0.25, 0.75]) {
+    const { circuit } = bridgeCircuit({ V: 12, arms: [1000, 2200, 1500, 1000], load: 4700 });
+    circuit.components = circuit.components.filter((c) => c.id !== 'R4');
+    circuit.components.push({ id: 'P1', type: 'pot', params: { R: 4000, pos, Pmax: 0.5 }, layout: { x: 400, y: 260, rot: 1 } });
+    circuit.wires = circuit.wires.map((w) => ({ ...w, a: w.a.replace('R4.a', 'P1.a').replace('R4.b', 'P1.w'), b: w.b.replace('R4.a', 'P1.a').replace('R4.b', 'P1.w') }));
+    const sheet = practiceSheet(circuit, { kind: 'bridge' });
+    const g = guidedSteps(circuit, sheet, 'bridge');
+    assert.ok(g.ok, g.message);
+    const vth = g.steps.find((s) => s.id === 'Vth').value;
+    const J = (n) => circuit.components.find((c) => c.type === 'junction' && c.params.name === n).id;
+    near(vth, thevenin(circuit, `${J('A')}.j`, `${J('B')}.j`, { load: 'RL' }).Vth, 1e-6);
+    near(vth, sheet.answers.get('Vth').value, 1e-6);
+    seen.push(vth);
+  }
+  assert.ok(Math.abs(seen[0] - seen[1]) > 0.5, 'moving the wiper moves V_th');
+});

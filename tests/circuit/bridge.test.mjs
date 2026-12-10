@@ -84,3 +84,80 @@ test('not a bridge: a divider, or legs with two parts on one side', () => {
   assert.equal(findBridge(p.circuit), null);
   assert.equal(analyzeBridge(d.circuit, d.solve()), null);
 });
+
+/* A pot in the bridge (bug fix 2026-12-10): a pot used to be invisible to the bridge finder, so a pot across an
+   arm left the panel calling the bridge balanced while A and B sat volts apart. */
+import { registry } from './helpers.mjs';
+import { addComponent, addWire } from '../../static/circuit/js/core/netlist.js';
+
+function withPot(b, a, w, bb, params) {
+  const id = addComponent(b.circuit, registry, 'pot', params);
+  for (const [pin, at] of [['a', a], ['w', w], ['b', bb]]) if (at) addWire(b.circuit, `${id}.${pin}`, at);
+  return id;
+}
+// R1, R2, R3 = 1 kΩ; the fourth arm (B to ground) is whatever arm() wires in
+function threeArms(V = 10) {
+  const b = builder();
+  b.V('top', 'gnd', V);
+  b.R('top', 'A', 1000);
+  b.R('A', 'gnd', 1000);
+  b.R('top', 'B', 1000);
+  return b;
+}
+
+test('a pot as a rheostat arm (end a and the wiper) is R4, and its value follows the wiper', () => {
+  for (const [pos, tied] of [[0.2, false], [0.5, false], [0.8, true]]) {
+    const b = threeArms();
+    withPot(b, 'B', 'gnd', tied ? 'gnd' : null, { R: 2000, pos });
+    const a = analyzeBridge(b.circuit, b.solve());
+    assert.ok(a, `found at ${pos}`);
+    assert.equal(a.roles.R4, 'P1');
+    close(a.R.R4, 2000 * pos);
+    close(a.output, 10 * (0.5 - (2000 * pos) / (1000 + 2000 * pos)));
+    close(a.measured, a.output, 1e-9, 'the formula and the solver agree');
+    assert.equal(a.balanced, pos === 0.5, `balanced only at 1 kΩ (wiper ${pos})`);
+    assert.equal(a.settable.R4, false, 'no "Set P1 to …" button: it isn’t a resistor');
+  }
+});
+
+test('a pot across an arm: not a plain bridge, so no false "Balanced"', () => {
+  for (const wiper of ['gnd', null]) {                 // as a rheostat, or both ends with the wiper open
+    const b = threeArms();
+    b.R('B', 'gnd', 1000);                             // R1/R2 = R3/R4 = 1 on paper
+    withPot(b, 'B', wiper, wiper ? null : 'gnd', { R: 10000, pos: 0.5 });
+    const r = b.solve();
+    assert.ok(Math.abs(r.voltage('A', 'B')) > 0.1, 'A and B really are apart');
+    assert.equal(findBridge(b.circuit), null);
+    assert.equal(analyzeBridge(b.circuit, r), null);
+  }
+});
+
+test('a pot with both ends in and the wiper open is a fixed arm: the wiper changes nothing', () => {
+  const outs = [0.1, 0.5, 0.9].map((pos) => {
+    const b = threeArms();
+    withPot(b, 'B', null, 'gnd', { R: 2000, pos });
+    const a = analyzeBridge(b.circuit, b.solve());
+    close(a.R.R4, 2000);
+    return a.output;
+  });
+  close(outs[0], 10 * (0.5 - 2000 / 3000));
+  close(outs[1], outs[0]);
+  close(outs[2], outs[0]);
+});
+
+test('a pot’s wiper on a midpoint (all three pins used) isn’t an arm', () => {
+  const b = threeArms();
+  b.R('B', 'gnd', 1000);
+  withPot(b, 'top', 'B', 'gnd', { R: 2000, pos: 0.3 });
+  assert.equal(findBridge(b.circuit), null);
+});
+
+test('a detector from A to B is still fine with a pot arm', () => {
+  const b = threeArms();
+  withPot(b, 'B', 'gnd', null, { R: 2000, pos: 0.6 });
+  b.R('A', 'B', 4700);
+  const a = analyzeBridge(b.circuit, b.solve());
+  assert.ok(a);
+  assert.equal(a.loaded, true);
+  assert.equal(a.balanced, false);
+});
