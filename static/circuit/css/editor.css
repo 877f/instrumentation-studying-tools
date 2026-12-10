@@ -318,6 +318,7 @@ select.tbtn option { color: #17191b; }
 .eq { font: 600 13px/1.6 var(--f-mono); background: var(--faceplate-2); border: 1px solid var(--hairline); border-radius: 8px;
   padding: 7px 9px; margin-top: 6px; }
 .eq small { font: 600 10.5px var(--f-sans); color: var(--ink-muted); margin-left: 3px; }
+.eq .q-par { font-family: var(--f-sans); font-weight: 500; white-space: pre; margin: 0 .3em; }
 .eq .okmark { display: block; color: var(--go-ink); font: 700 12px var(--f-sans); }
 .lockmsg { font-style: italic; }
 

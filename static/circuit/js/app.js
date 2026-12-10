@@ -23,7 +23,8 @@ import { VF, COLORS } from './components/led.js';
 import { RATINGS as FUSE_RATINGS } from './components/fuse.js';
 import { analyzeRC } from './core/rc.js';
 import { bridgePanel, dividerPanel, theveninPanel, theveninClosed, potPanel, ledPanel, fusePanel, rcPanel, transducerPanel,
-  colorCodePanel, colorCodeClosed, gradeAnswer } from './views/tools.js';
+  colorCodePanel, colorCodeClosed, totalsPanel, totalsClosed, gradeAnswer } from './views/tools.js';
+import { reduceCircuit, leafIds } from './core/reduce.js';
 import { encode as ccEncode } from './core/colorcode.js';
 import { touches, joinPart } from './core/splice.js';
 import { copyPart, pastePart } from './core/clipboard.js';
@@ -92,6 +93,9 @@ const S = {
   rcT: null,                               // the RC panel's "at time t" (s); null: 1 τ
   wireColors: false,                       // draw wires in color (picked, or red/black by convention)
   ccOpen: false,                           // the color-code card is expanded
+  rtOpen: false,                           // the R_T / I_T card is expanded
+  rtStep: null,                            // the combine step lit on the board (0-based), or null
+  rtRed: null,                             // the reduction behind the R_T card while it's open
   cc: { R: 4700, n: 4, bands: ['yellow', 'violet', 'red', 'gold'] },
   view: { x: -60, y: -40, scale: 1 },
   pending: null,                           // wire being drawn: { from: term, to: [x,y], fresh: junction id or null }
@@ -870,7 +874,10 @@ function boardState(m, path, { passive = false, display = null } = {}) {
   const hl = new Set();
   for (const id of S.highlight) if (id.startsWith(P)) hl.add(id.slice(P.length).split('/')[0]);
   const step = !path.length && !passive ? currentStep() : null;     // the parts the current guided step is about
-  const base = { circuit, result, blockInfo, values, highlight: hl, focus: step ? new Set(step.ids) : null, overlay: !path.length && !passive && S.overlay && !hiding(), wireColors: S.wireColors,
+  // or the parts in the R_T card's lit step (a part inside a Req block lights the block)
+  const rtLit = !path.length && !passive && S.rtRed && S.rtStep !== null
+    ? new Set(leafIds(S.rtRed.steps[S.rtStep]).map((id) => id.split('/')[0])) : null;
+  const base = { circuit, result, blockInfo, values, highlight: hl, focus: step ? new Set(step.ids) : rtLit, overlay: !path.length && !passive && S.overlay && !hiding(), wireColors: S.wireColors,
     bubble: (c) => renderBoard(boardState(m, [...path, c.id], { passive: true })) };
   if (!active) return { ...base, sel: null, probes, ghost: null, pending: null, target: null };
   let ghost = null;
@@ -899,6 +906,8 @@ function render() {
   setViewBox();
   S.thIn = S.thOpen ? theveninInput(m) : null;
   if (!S.thIn || !S.thIn.th || S.thIn.th.error || S.path.length) S.thStep = null;
+  S.rtRed = S.rtOpen && !hiding() ? totalsInput() : null;
+  if (!S.rtRed || !S.rtRed.ok || !(S.rtStep < S.rtRed.steps.length) || S.thStep) S.rtStep = null;
   const display = thDisplay(S.circuit, S.thIn, S.thStep);
   $('board').innerHTML = `<rect class="board-bg" x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid)"/>${
     renderBoard(boardState(m, [], { display }))}${thMarkers(S.thIn)}`;
@@ -1459,6 +1468,7 @@ function renderTools(m) {
   const ctx = { guessFirst: S.guessFirst, formulas: S.formulas, guesses: S.guesses, drafts: S.gdrafts, answers: new Map() };
   const hasSource = S.circuit.components.some((c) => c.type === 'vsource' || c.type === 'isource');
   const html = [
+    S.rtOpen && S.rtRed ? totalsPanel(ctx, S.rtRed, S.rtStep) : S.circuit.components.some((c) => c.type === 'vsource') ? totalsClosed() : '',
     dividerPanel(ctx, analyzeDivider(S.circuit, m.base, { registry })),
     ledPanel(ctx, ledInput(m)),
     fusePanel(ctx, fuseInput(m)),
@@ -1473,6 +1483,23 @@ function renderTools(m) {
   const el = $('toolsCard');
   el.hidden = !html;
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+
+/** Req blocks anywhere on the board whose Req hasn't been checked yet. */
+function uncheckedBlocks(list, pre = '') {
+  return list.filter((c) => c.type === 'reqblock')
+    .flatMap((c) => [...(isSolved(c) ? [] : [pre + c.id]), ...uncheckedBlocks(c.inner.components, `${pre}${c.id}/`)]);
+}
+
+/** The R_T card's reduction. A Req block still showing "Req = ?" would be given away by the steps, so it waits. */
+function totalsInput() {
+  const locked = uncheckedBlocks(S.circuit.components);
+  if (locked.length) {
+    const names = locked.slice(0, 3).map(pretty).join(', ');
+    return { ok: false, message: `Work out ${names}${locked.length > 3 ? ' and the rest' : ''} first (open the block, find its Req, press Check). `
+      + 'The steps for R_T would give it away.' };
+  }
+  return reduceCircuit(S.circuit, { registry });
 }
 
 function checkGuess(key) {
@@ -1961,6 +1988,26 @@ function act(name, el) {
     case 'th-step':
       if (S.path.length) { toast('Close the Req block window to see Thevenin steps on the main board.'); return; }
       S.thStep = Number(el.dataset.step);
+      S.rtStep = null;
+      render();
+      return;
+    case 'rt-open':
+      S.rtOpen = true;
+      render();
+      return;
+    case 'rt-close':
+      S.rtOpen = false;
+      S.rtStep = null;
+      render();
+      return;
+    case 'rt-step':
+      if (S.path.length) { toast('Close the Req block window to see the steps on the main board.'); return; }
+      S.rtStep = Number(el.dataset.step);
+      S.thStep = null;
+      render();
+      return;
+    case 'rt-done':
+      S.rtStep = null;
       render();
       return;
     case 'th-done':

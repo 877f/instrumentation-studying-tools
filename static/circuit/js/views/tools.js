@@ -286,6 +286,76 @@ export function theveninClosed() {
     <p class="help small">Replace everything feeding two points with one source and one resistor, step by step.</p>`;
 }
 
+/* ------------------------------------------------------------------ total resistance and total current */
+
+const rName = (e) => (e.kind === 'leaf' ? show(e.id) : e.alias === 'R_T' ? 'R_T' : `R_${e.alias.slice(1)}`);
+
+/** The collapsed R_T card. */
+export function totalsClosed() {
+  return `<div class="card-head"><span class="label">Total resistance</span><button class="btn" data-act="rt-open">Show R<sub>T</sub></button></div>
+    <p class="help small">R<sub>T</sub> and I<sub>T</sub> for the circuit on the board, with each step of combining lit up on the board.</p>`;
+}
+
+/**
+ * red: reduceCircuit() output, or { ok: false, message }. step: the step lit on the board (0-based) or null.
+ * R_T first (a guess when "Let me guess first" is on); once it's showing, the steps from the far end and I_T.
+ */
+export function totalsPanel(ctx, red, step) {
+  let h = `<div class="card-head"><span class="label">Total resistance and current</span>
+    <button class="close" data-act="rt-close" aria-label="Close total resistance" title="Close">×</button></div>`;
+  if (!red.ok) return `${h}<div class="verdict amber"><span class="lamp amber"></span><div><b>Can’t combine this one</b><p>${esc(red.message)}</p></div></div>`;
+  const F = ctx.formulas;
+  const src = esc(show(red.source.id));
+  const rt = answerRow(ctx, 'rt-rt', 'R<sub>T</sub>', red.RT, 'Ω',
+    'Start at the end farthest from the supply. Combine parallel groups and series pairs until one resistance is left.');
+  h += `<p class="help small">The resistance ${src} sees across its terminals.</p>${rt.html}`;
+  if (!rt.open) return h;
+
+  const idle = [...red.leaves].filter(([, l]) => l.idle).map(([id]) => esc(show(id)));
+  if (idle.length) {
+    h += `<p class="help small">${idle.join(', ')} ${idle.length > 1 ? 'carry' : 'carries'} no current (shorted, or hanging off one end), so
+      ${idle.length > 1 ? 'they’re' : 'it’s'} left out.</p>`;
+  }
+  if (!red.steps.length) {
+    h += `<p class="help small">Only ${esc(show(red.root.id))} is in the path, so R<sub>T</sub> is just ${esc(show(red.root.id))}.</p>`;
+  } else {
+    const btn = (i) => `<button class="stepbtn ${step === i ? 'on' : ''}" data-act="rt-step" data-step="${i}" aria-pressed="${step === i}"
+      title="Light this step’s parts on the board">${i + 1}</button>`;
+    h += `<h3 class="eq-h">Combine from the far end</h3><p class="help small">Tap a step number to light its parts on the board.</p><ol class="thsteps">`;
+    red.steps.forEach((s, i) => {
+      // the mono font draws ∥ as a solid block, so it goes in its own span (sans, see editor.css)
+      const kids = s.kids.map(rName).flatMap((k, j) => (j ? [s.kind === 'series' ? ' + ' : { q: 'par', t: ' ∥ ' }, k] : [k]));
+      const lines = [[{ q: 'r', t: rName(s) }, ' = ', ...kids, ' = ', tv('r', s.R, 'Ω')]];
+      if (F) {
+        const v = s.kids.map((k) => tv('r', k.R, 'Ω'));
+        if (s.kind === 'series') lines.push(['  = ', ...v.flatMap((x, j) => (j ? [' + ', x] : [x]))]);
+        else if (v.length === 2) lines.push(['  = (', v[0], ' × ', v[1], ') ÷ (', v[0], ' + ', v[1], ')']);
+        else lines.push(['  = 1 ÷ (', ...v.flatMap((x, j) => [j ? ' + 1 ÷ ' : '1 ÷ ', x]), ')']);
+      }
+      h += `<li>${btn(i)}<div><b>${s.kind === 'series' ? 'Series' : 'Parallel'}.</b>${eqHTML(lines)}</div></li>`;
+    });
+    h += '</ol>';
+    const last = red.steps.length - 1;
+    h += `<div class="row-btns">${step === null ? '<button class="btn" data-act="rt-step" data-step="0">Light the steps on the board</button>'
+      : `${step < last ? `<button class="btn" data-act="rt-step" data-step="${step + 1}">Next step</button>` : ''}
+        <button class="btn primary" data-act="rt-done">Done</button>`}</div>`;
+  }
+
+  const r = red.source.r;
+  const it = answerRow(ctx, 'rt-it', 'I<sub>T</sub>', red.IT, 'A', r > 0
+    ? 'The supply voltage divided by the total resistance plus the supply’s own internal resistance.'
+    : 'The supply voltage divided by the total resistance.');
+  h += `<h3 class="eq-h">Total current</h3><p class="help small">The current ${src} sends out.</p>${it.html}`;
+  if (it.open && F) {
+    h += eqHTML(r > 0
+      ? [[{ q: 'i', t: 'I_T' }, ' = ', { q: 'v', t: 'V_S' }, ' ÷ (', { q: 'r', t: 'R_T' }, ' + ', { q: 'r', t: 'r' }, ')'],
+        ['  = ', tv('v', red.source.V, 'V'), ' ÷ (', tv('r', red.RT, 'Ω'), ' + ', tv('r', r, 'Ω'), ') = ', tv('i', red.IT, 'A')]]
+      : [[{ q: 'i', t: 'I_T' }, ' = ', { q: 'v', t: 'V_S' }, ' ÷ ', { q: 'r', t: 'R_T' }, ' = ', tv('v', red.source.V, 'V'), ' ÷ ',
+        tv('r', red.RT, 'Ω'), ' = ', tv('i', red.IT, 'A')]]);
+  }
+  return h;
+}
+
 /* ------------------------------------------------------------------ potentiometer */
 
 /** a: potUse() output. */

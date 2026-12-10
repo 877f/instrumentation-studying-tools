@@ -162,6 +162,11 @@ export function findInTree(root, id) {
   return go(root, null);
 }
 
+/** Every part id under a tree node (a leaf is just itself), for lighting a step on the board. */
+export function leafIds(e) {
+  return e.kind === 'leaf' ? [e.id] : e.kids.flatMap(leafIds);
+}
+
 /** "R3 ∥ RL2", "R2 + Ra": a combination written with its kids' names. */
 export function comboText(e) {
   return e.kids.map((k) => (k.kind === 'leaf' ? k.id : k.alias)).join(e.kind === 'series' ? ' + ' : ' ∥ ');
